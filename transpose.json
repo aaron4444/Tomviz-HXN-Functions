@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "name": "TransposeData",
+  "label": "Transpose Data",
+  "description": "Transpose every scalar array using numpy.transpose.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "axes",
+      "label": "Axes",
+      "type": "string",
+      "default": "[0,1,2]"
+    }
+  ],
+  "supportsCancel": true
+}

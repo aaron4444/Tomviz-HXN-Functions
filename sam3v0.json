@@ -1,0 +1,16 @@
+{
+  "schemaVersion":2,
+  "name": "sam3 seg",
+  "label": "sam3 seg",
+  "description": "segmentation of 3D data",
+  "tomviz_pipeline_env": "/nsls2/data2/hxn/legacy/home/home/SYNAPS/hgoel1/sam3/.dev_env",
+  "inputs": [{"name":"volume", "type":"ImageData"}],
+  "outputs": [{"name":"labels", "type":"ImageData"}],
+  
+  "parameters": [
+    { "name": "ckpt", "label": "ckpt path", "type": "file", "default": "/nsls2/data2/hxn/legacy/home/home/SYNAPS/hgoel1/sam3/runs/ibm_pcm_ft_rich_prompts/checkpoints/checkpoint.pt"},
+    { "name": "threshold", "label": "threshold", "type": "enumeration", "options": [{"1": 1}, {"2": 2}, {"3": 3}], "default":"2"},
+    { "name": "min_size", "label": "minimum size", "type": "int", "default": 50, "minimum": 10 },
+    { "name": "text_prompt", "label": "text prompt", "type": "string", "default": "particles" }
+  ]
+}

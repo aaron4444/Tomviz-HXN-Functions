@@ -1,0 +1,13 @@
+{
+  "name": "pfitre_stack",
+  "label": "PFITRE Stack",
+  "description": "PFITRE performed on a dataset to glean what is the center",
+  "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE_NewBranch/.pixi/envs/default",
+  "parameters": [
+    { "name": "slice_index", "label": "Center slice index (detY)", "type": "int", "default": 0, "minimum": 0 },
+    {"name":"shift", "label":"Center shift", "type": "double", "default":0},
+    { "name": "start", "label": "start", "type": "int", "default": 0, "minimum": 0 },
+    { "name": "stop", "label": "end", "type": "int", "default": 180, "minimum": 1 },
+    { "name": "num", "label": "num", "type": "int", "default": 5, "minimum": 0.0 }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "mask_above_threshold",
+  "label": "Mask Above Threshold",
+  "description": "Mask pixels above a given threshold",
+  "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE_NewBranch/.pixi/envs/default",
+  "parameters": [
+    { "name": "threshold", "label": "Threshold", "type": "double", "default": 1.1 }
+  ],
+  "inputType": "ImageData",
+  "outputType": "ImageData"
+}
