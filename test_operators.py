@@ -1,0 +1,95 @@
+"""Smoke test: run the generated operators on a small synthetic tilt series.
+
+Run setup_operators.py first, then use the ToMoBAR env's Python, from envs/tomobar:
+    pixi run python ../../test_operators.py
+It shows that each operator loads and runs with default parameters and returns
+finite data. It does not judge alignment or reconstruction quality.
+"""
+import importlib.util
+import json
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+import numpy as np
+from scipy.ndimage import rotate, shift
+from tomviz_pipeline._internal import ExecutionContext
+from tomviz_pipeline._compat import install_script_module_aliases
+from tomviz_pipeline.dataset import Dataset
+
+install_script_module_aliases()
+OPERATORS = Path(__file__).resolve().parent / 'local-operators'
+
+
+def tilt_series(size=64, rows=48, jitter=1.0):
+    """(x, y, tilt) projections of a few blobs, with random frame shifts."""
+    z, y, x = np.mgrid[:rows, :size, :size].astype(np.float32)
+    volume = np.zeros((rows, size, size), np.float32)
+    for cz, cy, cx, r in ((16, 24, 38, 6), (30, 40, 28, 5), (24, 30, 24, 4)):
+        volume += np.exp(-((z - cz)**2 + (y - cy)**2 + (x - cx)**2) / (r * r))
+    angles = np.arange(-90., 91., 3.)
+    rng = np.random.default_rng(0)
+    frames = [shift(rotate(volume, a, axes=(1, 2), reshape=False, order=1).sum(1),
+                    rng.normal(0, jitter, 2), order=1) for a in angles]
+    data = Dataset({'intensity': np.asfortranarray(np.stack(frames).transpose(2, 1, 0))},
+                   'intensity')
+    data.tilt_angles = angles
+    return data
+
+
+def run(name, data, **overrides):
+    spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
+    module_spec = importlib.util.spec_from_file_location(name, OPERATORS / (name + '.py'))
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
+    values.update(overrides)
+    if spec.get('schemaVersion') != 2:
+        module.transform(data, **values)
+        return data
+    cls = next(c for c in vars(module).values()
+               if isinstance(c, type) and hasattr(c, 'transform'))
+    node = cls()
+    node._execution_context = ExecutionContext()
+    result = node.transform({spec['inputs'][0]['name']: data}, **values)
+    return next(v for v in result.values() if hasattr(v, 'active_scalars'))
+
+
+def main():
+    failed = []
+    with tempfile.TemporaryDirectory() as tmp:
+        transforms = str(Path(tmp) / 'transforms.npy')
+        axis = str(Path(tmp) / 'rotation_axis.json')
+        cases = [
+            ('NormalizeProjections', dict(edge_rows=2)),
+            ('NormalizeFrameSums', {}),
+            ('SinogramMetrics', {}),
+            ('AlignCoMCrossCorrelation', {}),
+            ('AlignTomographyStack', dict(save_transforms=transforms)),
+            ('ResampleSavedTransforms', dict(transforms_file=transforms)),
+            ('FindRotationCenter', {}),
+            ('FindRotationAxis', dict(output_dir=tmp)),
+            ('GenfireAngularRefinement', dict(axis_file=axis)),
+            ('ReconstructTiltedTV', dict(axis_file=axis)),
+            ('transpose', dict(axes='[1,0,2]')),
+            ('tomobar_slab2', dict(slice_index=24)),
+        ]
+        for name, overrides in cases:
+            print('\n=====', name, flush=True)
+            try:
+                data = tilt_series()
+                if name == 'tomobar_slab2':  # wants the rotation axis along array x
+                    data = run('transpose', data, axes='[1,0,2]')
+                out = run(name, data, **overrides).active_scalars
+                assert np.isfinite(out).all(), 'output has nonfinite values'
+                print('PASS', name, out.shape)
+            except Exception:
+                traceback.print_exc(file=sys.stdout)
+                failed.append(name)
+    print('\nFAILED: ' + ', '.join(failed) if failed else '\nALL PASSED')
+    return bool(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

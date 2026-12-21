@@ -1,0 +1,25 @@
+# HXN tomviz nodes (schema v2)
+
+Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pipeline` 3.2.2 runtime.
+
+| Node | Purpose |
+|---|---|
+| AlignTomographyStack | wraps `align_tomography_stack` (translation / event_affine / event_full_affine) |
+| ResampleSavedTransforms | applies saved transforms (.npy) to a stack |
+| NormalizeFrameSums | equalizes per-frame sums |
+| SinogramMetrics | alignment quality metrics (pass-through) |
+| AlignCoMCrossCorrelation | GENFIRE-style pre-alignment (CoM + cross-correlation) |
+| GenfireAngularRefinement | reconstruct-reproject-NCC angle/shift refinement (angles off by default) |
+| FindRotationCenter | single-slice center estimate |
+| FindRotationAxis | center + axis tilt -> rotation_axis.json |
+| ReconstructTiltedTV | tilted-axis SART/SIRT + TV |
+| ReconstructPFITRE | tilted-axis ADMM with the PFITRE CNN (github.com/chonghangzhao/PFITRE); needs its weights, torch, torchvision |
+
+## Dependencies
+- The `tomo_recon` folder (tomography_workflow.py, find_rotation_center.py, recon_tomo_tv_tilted.py, align_tomography_normalized.py). Set every node's `code_dir` to it.
+- `rotation_axis` param: 0 = axis along array y (TIFF-loaded stacks, default), 1 = array x (tomviz convention).
+- PFITRE: clone the repo, download `ckpt_PFITRE.pth` (README link), set `pfitre_dir` and `weights_file`.
+
+## Testing (needs `pip install tomviz-pipeline==3.2.2`, tomviz/python, torch, torchvision)
+`tests/` scripts have hard-coded paths (/home/claude/work/...) - edit the CODE/FUNCS/PF constants first.
+Not tested: GUI parameter dialogs, external-process executor, GPU, real PFITRE weights (tests used random weights).

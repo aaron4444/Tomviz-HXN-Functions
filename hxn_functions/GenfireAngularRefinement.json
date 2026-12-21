@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 2,
+  "name": "GenfireAngularRefinement",
+  "label": "GENFIRE Angular + Shift Refinement (HXN)",
+  "description": "GENFIRE-style refinement: reconstruct, reproject at angles around each measured angle, pick the best normalized cross-correlation (translation searched simultaneously), update, repeat. Run on the aligned series after calibrating the rotation axis. Writes refined tilt angles and resamples once.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "binning",
+      "label": "Binning for refinement",
+      "type": "int",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 16
+    },
+    {
+      "name": "rounds",
+      "label": "Refinement rounds",
+      "type": "int",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 50
+    },
+    {
+      "name": "search_deg",
+      "label": "Angle search +- (deg)",
+      "type": "double",
+      "default": 3.0,
+      "minimum": 0.0,
+      "maximum": 20.0,
+      "precision": 2
+    },
+    {
+      "name": "step_deg",
+      "label": "Angle step (deg)",
+      "type": "double",
+      "default": 0.25,
+      "minimum": 0.02,
+      "maximum": 5.0,
+      "precision": 2
+    },
+    {
+      "name": "max_shift",
+      "label": "Shift search +- (px, full res)",
+      "type": "double",
+      "default": 6.0,
+      "minimum": 0.5,
+      "maximum": 200.0,
+      "precision": 1
+    },
+    {
+      "name": "n_iter",
+      "label": "SART iterations per round",
+      "type": "int",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 200
+    },
+    {
+      "name": "relaxation",
+      "label": "Relaxation",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0.01,
+      "maximum": 1.0,
+      "precision": 2
+    },
+    {
+      "name": "tv_weight",
+      "label": "TV weight (0 = off)",
+      "type": "double",
+      "default": 0.0001,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 6
+    },
+    {
+      "name": "tv_iterations",
+      "label": "TV iterations per pass",
+      "type": "int",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    {
+      "name": "tv_step",
+      "label": "TV step",
+      "type": "double",
+      "default": 0.05,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 4
+    },
+    {
+      "name": "refine_angles",
+      "label": "Refine tilt angles (best used with translations off)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "refine_shifts",
+      "label": "Refine translations",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "shift_only_rounds",
+      "label": "Shift-only rounds before angle search",
+      "type": "int",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 50
+    },
+    {
+      "name": "device",
+      "label": "Device",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Auto": 0
+        },
+        {
+          "CPU": 1
+        },
+        {
+          "GPU (CuPy)": 2
+        }
+      ]
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "manual_axis",
+      "label": "Use manual axis values instead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "rotation_center",
+      "label": "Manual center (px at reference row)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Manual axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -89.0,
+      "maximum": 89.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Manual reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "interpolation",
+      "label": "Final interpolation",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "Linear (OpenCV)": 0
+        },
+        {
+          "Cubic (OpenCV)": 1
+        },
+        {
+          "Spline order 5 (SciPy)": 2
+        }
+      ]
+    },
+    {
+      "name": "clip_nonnegative",
+      "label": "Clip negative overshoot to 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "threads",
+      "label": "OpenCV threads",
+      "type": "int",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 128
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "save_report",
+      "label": "Save refinement report JSON (optional)",
+      "type": "save_file",
+      "default": ""
+    }
+  ]
+}

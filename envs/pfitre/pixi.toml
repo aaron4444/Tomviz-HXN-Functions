@@ -1,0 +1,39 @@
+[workspace]
+channels = ["conda-forge", "pytorch", "nvidia"]
+name = "PFITRE-main"
+platforms = ["linux-64", "win-64"]
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
+python = "3.13.11.*"
+tomopy = "1.15.3.*"
+pytorch = "2.9.1.*"
+astra-toolbox = "2.3.1.*"
+torchvision = "0.24.1.*"
+pandas = "3.0.0.*"
+numpy = "2.4.1.*"
+matplotlib = "3.10.8.*"
+tqdm = ">=4.67.3,<5"
+jupyter = ">=1.1.1,<2"
+notebook = ">=7.5.4,<8"
+mpmath = ">=1.4.0,<2"
+opencv = ">=4.13.0,<5"
+tiled = ">=0.2.11,<0.3"
+scipy = "<1.16"
+
+[feature.pfitre]
+channels = ["nvidia", "astra-toolbox", "conda-forge"]
+
+[feature.pfitre.dependencies]
+
+[environments]
+pfitre = { features = ["pfitre"], no-default-feature = true }
+
+[system-requirements]
+cuda = "12.0"
+
+[pypi-dependencies]
+brisque = ">=0.2.0, <0.3"
+tomviz-pipeline = ">=3.1.3,<4"

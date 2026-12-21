@@ -1,0 +1,180 @@
+diff --git a/tests/cxx/PythonEnvironmentCheckTest.cxx b/tests/cxx/PythonEnvironmentCheckTest.cxx
+index e905818..6e242ce 100644
+--- a/tests/cxx/PythonEnvironmentCheckTest.cxx
++++ b/tests/cxx/PythonEnvironmentCheckTest.cxx
+@@ -252,6 +252,63 @@ TEST(PythonEnvironmentCheckTest, ReportsMissingCli)
+     "pip install \"tomviz-pipeline>=3.1.3,<4\""));
+ }
+ 
++// ---- child process environment ----------------------------------------------
++
++TEST(PythonEnvironmentCheckTest, ChildEnvironmentWithoutRootKeepsPath)
++{
++  const QString inherited =
++    QProcessEnvironment::systemEnvironment().value("PATH");
++  const QProcessEnvironment env =
++    PythonEnvironmentCheck::childProcessEnvironment();
++  EXPECT_EQ(env.value("PATH"), inherited);
++  EXPECT_FALSE(env.contains("PYTHONHOME"));
++  EXPECT_FALSE(env.contains("PYTHONPATH"));
++  EXPECT_EQ(env.value("PYTHONUNBUFFERED"), "ON");
++}
++
++#if defined(Q_OS_WIN)
++TEST(PythonEnvironmentCheckTest, ChildEnvironmentPrependsEnvDllFolders)
++{
++  FakeEnv fake;
++  fake.create();
++  ASSERT_TRUE(QDir().mkpath(fake.root() + "/Library/bin"));
++  // Library/mingw-w64/bin, Library/usr/bin and bin do not exist here and
++  // must be skipped.
++
++  const QString inherited =
++    QProcessEnvironment::systemEnvironment().value("PATH");
++  const QProcessEnvironment env =
++    PythonEnvironmentCheck::childProcessEnvironment(fake.root());
++
++  const QString root = QDir::toNativeSeparators(fake.root());
++  const QStringList expected = { root, root + "\\Library\\bin",
++                                 root + "\\Scripts" };
++  const QStringList path = env.value("PATH").split(';');
++  ASSERT_GE(path.size(), expected.size());
++  EXPECT_EQ(path.mid(0, expected.size()), expected);
++  EXPECT_TRUE(env.value("PATH").endsWith(inherited));
++  EXPECT_EQ(env.value("CONDA_PREFIX"), root);
++}
++#endif
++
++// Opt-in check against a real environment (conda, pixi or venv), which the
++// fake ones above cannot cover: its tomviz-pipeline must actually start.
++// Set TOMVIZ_TEST_EXTERNAL_ENV to the environment's root to run it.
++TEST(PythonEnvironmentCheckTest, AcceptsRealEnvironment)
++{
++  const QString root = qEnvironmentVariable("TOMVIZ_TEST_EXTERNAL_ENV");
++  if (root.isEmpty()) {
++    GTEST_SKIP() << "TOMVIZ_TEST_EXTERNAL_ENV is not set";
++  }
++  const QString required = PythonEnvironmentCheck::requiredVersion();
++  PythonEnvironmentInfo info =
++    PythonEnvironmentCheck::check(root, 120000, required);
++  EXPECT_EQ(info.status, Status::Ok) << info.message.toStdString();
++
++  PythonEnvironmentInfo async = runAsync(root);
++  EXPECT_EQ(async.status, Status::Ok) << async.message.toStdString();
++}
++
+ #if !defined(Q_OS_WIN)
+ 
+ // ---- subprocess verdicts (POSIX: the fake CLI is a shell script) -----------
+diff --git a/tomviz/pipeline/ExternalNodeExecutor.cxx b/tomviz/pipeline/ExternalNodeExecutor.cxx
+index c79e61f..75b996b 100644
+--- a/tomviz/pipeline/ExternalNodeExecutor.cxx
++++ b/tomviz/pipeline/ExternalNodeExecutor.cxx
+@@ -539,8 +539,8 @@ bool ExternalNodeExecutor::execute(Node* node)
+   QProcess process;
+   m_process = &process;
+ 
+-  process.setProcessEnvironment(
+-    PythonEnvironmentCheck::childProcessEnvironment());
++  process.setProcessEnvironment(PythonEnvironmentCheck::childProcessEnvironment(
++    PythonEnvironmentCheck::resolveEnvironmentRoot(m_envPath)));
+ 
+   QStringList args;
+   args << QStringLiteral("-s") << shimPath
+@@ -734,8 +734,8 @@ bool ExternalNodeExecutor::shouldAutoExecute(Node* node)
+   // Deliberately local (not m_process/m_reader): a check may not
+   // interfere with the members an in-flight execute() is using.
+   QProcess process;
+-  process.setProcessEnvironment(
+-    PythonEnvironmentCheck::childProcessEnvironment());
++  process.setProcessEnvironment(PythonEnvironmentCheck::childProcessEnvironment(
++    PythonEnvironmentCheck::resolveEnvironmentRoot(m_envPath)));
+ 
+   QStringList args;
+   args << QStringLiteral("-s") << statePath
+diff --git a/tomviz/pipeline/PythonEnvironmentCheck.cxx b/tomviz/pipeline/PythonEnvironmentCheck.cxx
+index b8f94f8..fb8f89b 100644
+--- a/tomviz/pipeline/PythonEnvironmentCheck.cxx
++++ b/tomviz/pipeline/PythonEnvironmentCheck.cxx
+@@ -248,13 +248,43 @@ QString PythonEnvironmentCheck::findCliExecutable(const QString& envRoot)
+   return info.absoluteFilePath();
+ }
+ 
+-QProcessEnvironment PythonEnvironmentCheck::childProcessEnvironment()
++QProcessEnvironment PythonEnvironmentCheck::childProcessEnvironment(
++  const QString& envRoot)
+ {
+   QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+   env.remove(QStringLiteral("TOMVIZ_APPLICATION"));
+   env.remove(QStringLiteral("PYTHONHOME"));
+   env.remove(QStringLiteral("PYTHONPATH"));
+   env.insert(QStringLiteral("PYTHONUNBUFFERED"), QStringLiteral("ON"));
++
++#if defined(Q_OS_WIN)
++  // Windows has no rpath: a conda/pixi environment's native libraries are
++  // found only through PATH, which activation sets up. The CLI is spawned
++  // without activation, so add the same folders, in conda's order, ahead
++  // of the inherited PATH (which may hold other, incompatible DLLs).
++  if (!envRoot.isEmpty()) {
++    const QDir root(envRoot);
++    QStringList dirs;
++    for (const char* sub :
++         { "", "Library/mingw-w64/bin", "Library/usr/bin", "Library/bin",
++           "Scripts", "bin" }) {
++      const QString path = QDir::cleanPath(root.filePath(sub));
++      if (QFileInfo(path).isDir()) {
++        dirs.append(QDir::toNativeSeparators(path));
++      }
++    }
++    const QString inherited = env.value(QStringLiteral("PATH"));
++    if (!inherited.isEmpty()) {
++      dirs.append(inherited);
++    }
++    env.insert(QStringLiteral("PATH"), dirs.join(QLatin1Char(';')));
++    env.insert(QStringLiteral("CONDA_PREFIX"),
++               QDir::toNativeSeparators(root.absolutePath()));
++  }
++#else
++  Q_UNUSED(envRoot);
++#endif
++
+   return env;
+ }
+ 
+@@ -418,7 +448,7 @@ PythonEnvironmentCheck::Info PythonEnvironmentCheck::check(
+   }
+ 
+   QProcess process;
+-  process.setProcessEnvironment(childProcessEnvironment());
++  process.setProcessEnvironment(childProcessEnvironment(info.envPath));
+   process.start(info.cliPath, { QStringLiteral("--version") });
+   CliRunResult run;
+   if (!process.waitForStarted(timeoutMs)) {
+@@ -455,7 +485,7 @@ void PythonEnvironmentCheck::start(const QString& path, int timeoutMs,
+ 
+   auto* process = new QProcess(this);
+   m_process = process;
+-  process->setProcessEnvironment(childProcessEnvironment());
++  process->setProcessEnvironment(childProcessEnvironment(info.envPath));
+ 
+   // Shared between the timeout and the finished handler so a kill on
+   // timeout is reported as such rather than as a crash.
+diff --git a/tomviz/pipeline/PythonEnvironmentCheck.h b/tomviz/pipeline/PythonEnvironmentCheck.h
+index 43412c2..6daf05f 100644
+--- a/tomviz/pipeline/PythonEnvironmentCheck.h
++++ b/tomviz/pipeline/PythonEnvironmentCheck.h
+@@ -111,8 +111,12 @@ public:
+ 
+   /// The environment ExternalNodeExecutor spawns the CLI with: the
+   /// app's own Python configuration scrubbed so the child resolves
+-  /// its own interpreter and packages.
+-  static QProcessEnvironment childProcessEnvironment();
++  /// its own interpreter and packages. On Windows, when @a envRoot is
++  /// given, the environment's DLL folders are prepended to PATH the way
++  /// conda/pixi activation does; without them, packages such as numpy
++  /// (MKL/OpenBLAS in <env>/Library/bin) fail to load in the child.
++  static QProcessEnvironment childProcessEnvironment(
++    const QString& envRoot = QString());
+ 
+   /// Blocking check: runs all three steps, waiting up to @a timeoutMs
+   /// for the CLI. Safe to call from a worker thread.

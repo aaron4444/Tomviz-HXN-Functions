@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "name": "ReconstructTiltedTV",
+  "label": "Reconstruct SART/SIRT + TV, tilted axis (HXN)",
+  "description": "Geometry-aware tilted-axis SART or SIRT reconstruction with 3D TV regularization. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "algorithm",
+      "label": "Algorithm",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "SART": 0
+        },
+        {
+          "SIRT": 1
+        }
+      ]
+    },
+    {
+      "name": "n_iter",
+      "label": "Iterations",
+      "type": "int",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    {
+      "name": "relaxation",
+      "label": "Relaxation",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0.01,
+      "maximum": 1.0,
+      "precision": 2
+    },
+    {
+      "name": "tv_weight",
+      "label": "TV weight (0 = off)",
+      "type": "double",
+      "default": 0.0001,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 6
+    },
+    {
+      "name": "tv_iterations",
+      "label": "TV iterations per pass",
+      "type": "int",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    {
+      "name": "tv_step",
+      "label": "TV step",
+      "type": "double",
+      "default": 0.05,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 4
+    },
+    {
+      "name": "positivity",
+      "label": "Enforce nonnegative",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "output_size",
+      "label": "Output x/y size (0 = automatic)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "device",
+      "label": "Device",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Auto": 0
+        },
+        {
+          "CPU": 1
+        },
+        {
+          "GPU (CuPy)": 2
+        }
+      ]
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "manual_axis",
+      "label": "Use manual axis values instead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "rotation_center",
+      "label": "Manual center (px at reference row)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Manual axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -89.0,
+      "maximum": 89.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Manual reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "transforms_file",
+      "label": "Alignment transforms .npy for FOV mask (optional)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "mask_margin",
+      "label": "Mask margin (px)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 1
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

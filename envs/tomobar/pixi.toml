@@ -1,0 +1,42 @@
+# ToMoBAR GPU environment for Tomviz (pixi port of the HXN conda env
+# Tomobar_01_2026). Linux keeps the cluster versions; Windows adds win-64.
+# GPU stack: CuPy + ASTRA (CUDA) + ToMoBAR + CCPi regularisation (CuPy).
+
+[workspace]
+name = "tomobar-tomviz"
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64"]
+version = "0.1.0"
+
+[system-requirements]
+cuda = "12.0"
+
+[dependencies]
+python = "3.12.*"
+cuda-version = "12.9.*"
+cupy = "14.1.*"
+# pip's astra-toolbox 2.4.1 is Linux-only; conda-forge has CUDA builds for both.
+astra-toolbox = ">=2.3"
+tomopy = "1.15.3.*"
+numpy = "2.3.*"
+scipy = "1.16.*"
+scikit-image = "0.25.*"
+pillow = "*"
+h5py = "*"
+tifffile = "*"
+imagecodecs = "*"
+imageio = "*"
+pyfftw = "*"
+pywavelets = "*"
+matplotlib = "*"
+tqdm = "*"
+marshmallow = "*"
+tomviz-pipeline = "3.2.2.*"
+
+[pypi-dependencies]
+tomobar = "==2026.1.0.1"
+ccpi-regularisation-cupy = "==24.1.0"
+bm3d = "==4.0.3"
+bm4d = "==4.2.5"
+opencv-python = "==4.13.0.90"
+pystackreg = "==0.2.8"

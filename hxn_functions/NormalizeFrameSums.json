@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 2,
+  "name": "NormalizeFrameSums",
+  "label": "Normalize Frame Sums (HXN)",
+  "description": "Scale each projection so its full-frame sum equals a common target. Use only if the total projected signal should be constant versus angle.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "target",
+      "label": "Target (mean, median, first, or number)",
+      "type": "string",
+      "default": "mean"
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has align_tomography_normalized.py)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

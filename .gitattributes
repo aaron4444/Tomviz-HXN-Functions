@@ -1,0 +1,3 @@
+*.patch -text
+*.lock -text
+*.bat text eol=crlf

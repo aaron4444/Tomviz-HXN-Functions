@@ -1,0 +1,27 @@
+name: tomviz-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.14
+  - pip
+  - paraview=6.1.0
+  - vtk
+  - libxml2-devel=2.14
+  - cxx-compiler
+  - cmake
+  - ninja
+  - gtest
+  - numpy
+  - scipy
+  - h5py
+  - pyfftw
+  - scikit-image
+  - pystackreg
+  - olefile
+  - click
+  - tqdm
+  - marshmallow
+  - jsonpointer
+  - jsonpatch
+  - pygments
+  - setuptools

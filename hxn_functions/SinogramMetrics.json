@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "name": "SinogramMetrics",
+  "label": "Sinogram Smoothness Metrics (HXN)",
+  "description": "Print angular first/second-difference metrics of the tilt series to the Python console (data unchanged). Run on the original and aligned stacks with the same settings to compare.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "edge_margin",
+      "label": "Edge margin to exclude (px)",
+      "type": "int",
+      "default": 10,
+      "minimum": 0,
+      "maximum": 1000
+    },
+    {
+      "name": "sigma",
+      "label": "Smoothing sigma (px)",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.1,
+      "maximum": 20.0,
+      "precision": 2
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has align_tomography_normalized.py)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "save_report",
+      "label": "Save JSON report (optional)",
+      "type": "save_file",
+      "default": ""
+    }
+  ]
+}
