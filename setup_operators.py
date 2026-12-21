@@ -26,7 +26,8 @@ TOP_LEVEL = {
     'transpose': None,
 }
 # hxn_functions run in the tomobar env, except these. None = Tomviz's own Python.
-HXN_EXCEPTIONS = {'ReconstructPFITRE': 'pfitre', 'NormalizeProjections': None}
+HXN_EXCEPTIONS = {'ReconstructPFITRE': 'pfitre', 'NormalizeProjections': None,
+                  'MLLStageFix': None}
 
 
 def main():

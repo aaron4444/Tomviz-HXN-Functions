@@ -64,6 +64,7 @@ def main():
         cases = [
             ('NormalizeProjections', dict(edge_rows=2)),
             ('NormalizeFrameSums', {}),
+            ('MLLStageFix', dict(angle_shift=-0.16, scaling_Z=1.02)),
             ('SinogramMetrics', {}),
             ('AlignCoMCrossCorrelation', {}),
             ('AlignTomographyStack', dict(save_transforms=transforms)),
