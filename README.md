@@ -9,7 +9,8 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `*.py` / `*.json` (top folder) | Operators used at HXN; env paths point at the beamline machines |
 | `hxn_functions/` | Newer alignment and reconstruction operators ([list](hxn_functions/README.md)), plus `NormalizeProjections` |
 | `tomo_recon/` | Python modules the `hxn_functions` operators import |
-| `envs/tomobar`, `envs/pfitre` | GPU pixi environments, Linux and Windows |
+| `image_tools/` | NAFNet and SCUNet denoising and BRISQUE scoring, for one image or a stack |
+| `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `test_operators.py` | Smoke test on synthetic data |
 | `tomviz_build/` | Windows build scripts and a source patch for Tomviz |
@@ -35,6 +36,22 @@ files), an NVIDIA GPU, and Tomviz 3.1.1.
    To use an existing environment, pass its root folder:
    `--tomobar-env PATH` or `--pfitre-env PATH`. It must contain
    `tomviz-pipeline` 3.1.3 or newer, below 4.
+
+   PFITRE, SAM 3, NAFNet and SCUNet also need code or weights that are not in this
+   repository. Install the matching environment from `envs/`, then pass the folders:
+
+       python setup_operators.py --weights-dir WEIGHTS --pfitre-dir PFITRE --nafnet-dir NAFNet --scunet-dir SCUNet
+
+   | In WEIGHTS | Files | From |
+   |---|---|---|
+   | `pfitre/` | `ckpt_PFITRE.pth` | [PFITRE README](https://github.com/chonghangzhao/PFITRE) |
+   | `sam3/` | `sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
+   | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
+   | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
+
+   The code folders are clones of [PFITRE](https://github.com/chonghangzhao/PFITRE),
+   [NAFNet](https://github.com/megvii-research/NAFNet) and
+   [SCUNet](https://github.com/cszn/SCUNet).
 
 3. Check them.
 
@@ -69,7 +86,11 @@ the copies in `local-operators/`.
 - **Tilt angles** must be set, one per projection. TIFF files don't carry them.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
   Reconstruct Tilted TV with the `rotation_axis.json` it wrote.
-- **ReconstructPFITRE** also needs a clone of
-  [PFITRE](https://github.com/chonghangzhao/PFITRE) and its `ckpt_PFITRE.pth` weights.
+- **ReconstructPFITRE:** the default rho of 25 did not converge on the chip Cu stack; 300
+  gave clean results there. `PFITRE_150` always reconstructs slice 108.
+- **Denoising:** the networks were trained on photographs. Compare against the original
+  before trusting fine detail, and avoid the NAFNet deblur models for measurements.
+- **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
+  choose a method.
 
 This repository is public. Data, weights and archives are ignored by git; keep them out.

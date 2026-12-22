@@ -12,3 +12,4 @@ local-operators/
 *.npy
 *.pth
 *.zip
+*.pt

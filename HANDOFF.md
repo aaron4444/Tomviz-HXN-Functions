@@ -24,8 +24,8 @@ State of the work on branch `tomviz-workspace`, for picking it up on another mac
 ## Not tested
 
 - Any `hxn_functions` operator in the Tomviz GUI, or on the AuAg dataset.
-- `ReconstructPFITRE`, `PFITRE_150`, `PFITRE_2d_centers` and `mask_above_threshold`
-  through this setup.
+- PFITRE, SAM 3, NAFNet, SCUNet and BRISQUE operators in the Tomviz GUI. They ran on the
+  chip dataset outside it.
 - Anything on Linux. The lock files include linux-64, but it was never installed there.
 - `hxn_functions/README.md` mentions a `tests/` folder that was not supplied.
 

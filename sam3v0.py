@@ -55,7 +55,7 @@ def make_rgb_frame(vol_u8: np.ndarray, axis: int, i: int) -> Image.Image:
 
 
 def _predict_frame(processor: Sam3Processor, img: Image.Image, text_prompt: str) -> np.ndarray:
-    """Text-prompted inference on one PIL frame → binary (H, W) mask."""
+    """Text-prompted inference on one PIL frame -> binary (H, W) mask."""
     state = processor.set_image(img)
     processor.reset_all_prompts(state)
     state = processor.set_text_prompt(prompt=text_prompt, state=state)
@@ -100,7 +100,7 @@ def run_axis_inference(
 def run_inference_all_axes(
     ckpt: Path, vol_u8: np.ndarray, text_prompt: str,
 ) -> dict[str, np.ndarray]:
-    print(f"Loading model from {ckpt} …")
+    print(f"Loading model from {ckpt} ...")
     torch.backends.cuda.matmul.allow_tf32 = True
     model = build_sam3_image_model(
         checkpoint_path=str(ckpt), load_from_HF=False,
@@ -121,14 +121,14 @@ def vote(per_axis: dict[str, np.ndarray], threshold: int) -> np.ndarray:
     stack = np.stack(list(per_axis.values()), axis=0).astype(np.uint8)
     votes = stack.sum(axis=0)
     for k in range(1, 4):
-        print(f"  voxels with ≥{k} axis agreement: "
+        print(f"  voxels with >={k} axis agreement: "
               f"{int((votes >= k).sum()):>10}  "
               f"({100*(votes >= k).mean():.2f}%)")
     return (votes >= threshold).astype(np.uint8)
 
 
 def stitch_instances(binary_vol: np.ndarray, min_voxels: int) -> np.ndarray:
-    print("3D connected-component labeling …")
+    print("3D connected-component labeling ...")
     lbl, n = ndi.label(binary_vol, structure=np.ones((3, 3, 3)))
     sizes = np.bincount(lbl.ravel())
     keep = sizes >= min_voxels
@@ -136,7 +136,7 @@ def stitch_instances(binary_vol: np.ndarray, min_voxels: int) -> np.ndarray:
     remap = np.zeros_like(sizes)
     remap[keep] = np.arange(1, keep.sum() + 1)
     labels = remap[lbl].astype(np.int32)
-    print(f"  {n} raw components → {int(labels.max())} after size filter "
+    print(f"  {n} raw components -> {int(labels.max())} after size filter "
           f"(min={min_voxels} vox)  fg%={100*(labels>0).mean():.2f}")
     return labels
 
@@ -153,9 +153,9 @@ def colorize(labels2d: np.ndarray) -> np.ndarray:
 
 
 def render_mips(labels: np.ndarray, out_path: Path) -> None:
-    print("Rendering MIPs …")
+    print("Rendering MIPs ...")
     mips = []
-    for axis, title in [(0, "XY (∥Z)"), (1, "XZ (∥Y)"), (2, "YZ (∥X)")]:
+    for axis, title in [(0, "XY (||Z)"), (1, "XZ (||Y)"), (2, "YZ (||X)")]:
         mip_ids = np.argmax(labels > 0, axis=axis)
         mip_vals = np.take_along_axis(
             labels, mip_ids[(slice(None),) * axis + (None,)], axis=axis
@@ -176,12 +176,12 @@ def render_mips(labels: np.ndarray, out_path: Path) -> None:
     fig.tight_layout()
     fig.savefig(out_path, dpi=130, bbox_inches="tight")
     plt.close(fig)
-    print(f"  → {out_path}")
+    print(f"  -> {out_path}")
 
 
 def render_slice_grid(labels: np.ndarray, vol_u8: np.ndarray, out_path: Path) -> None:
     """12 evenly-spaced xy slices with the ptycho slice behind instance overlay."""
-    print("Rendering slice grid …")
+    print("Rendering slice grid ...")
     Z = labels.shape[0]
     zs = np.linspace(0, Z - 1, N_SLICE_GRID).astype(int)
 
@@ -201,17 +201,17 @@ def render_slice_grid(labels: np.ndarray, vol_u8: np.ndarray, out_path: Path) ->
     fig.tight_layout()
     fig.savefig(out_path, dpi=110, bbox_inches="tight")
     plt.close(fig)
-    print(f"  → {out_path}")
+    print(f"  -> {out_path}")
 
 
 # --------------------------------------------------------------------------- #
 def load_volume(tiff_path: Path) -> np.ndarray:
-    print(f"Loading volume from {tiff_path} …")
+    print(f"Loading volume from {tiff_path} ...")
     vol = tifffile.imread(str(tiff_path))
     if vol.ndim != 3:
         raise ValueError(f"expected 3D tiff, got shape {vol.shape}")
     vol_u8 = norm_to_uint8(vol.astype(np.float32))
-    print(f"  shape={vol_u8.shape}  dtype={vol.dtype}→uint8")
+    print(f"  shape={vol_u8.shape}  dtype={vol.dtype}->uint8")
     return vol_u8
 
 

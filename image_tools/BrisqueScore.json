@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 2,
+  "name": "BrisqueScore",
+  "label": "BRISQUE Image Quality (image or stack)",
+  "description": "Score each image with BRISQUE, a no-reference quality measure. Lower is better. It was trained on photographs, and on chip reconstructions it scored clean slices worse than noisy ones, so do not use it alone to choose a processing method. The result is a table of scores; the data is not changed.",
+  "externalOnly": true,
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "scores",
+      "type": "Table",
+      "persistent": true
+    }
+  ],
+  "parameters": [
+    {
+      "name": "axis",
+      "label": "Images are stacked along",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "X": 0
+        },
+        {
+          "Y": 1
+        },
+        {
+          "Z (tilt series, image stack, single image)": 2
+        }
+      ]
+    },
+    {
+      "name": "image_index",
+      "label": "Only this image (-1 = all)",
+      "type": "int",
+      "default": -1,
+      "minimum": -1
+    },
+    {
+      "name": "scaling",
+      "label": "Brightness scaling",
+      "description": "BRISQUE needs 8-bit images. Whole stack keeps images comparable; each image ignores brightness differences.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Whole stack": 0
+        },
+        {
+          "Each image": 1
+        }
+      ]
+    },
+    {
+      "name": "save_csv",
+      "label": "Save scores CSV (optional)",
+      "type": "save_file",
+      "default": ""
+    }
+  ]
+}
