@@ -91,10 +91,11 @@ def main():
             ('FindRotationCenter', {}),
             ('FindRotationAxis', dict(output_dir=tmp)),
             ('GenfireAngularRefinement', dict(axis_file=axis)),
-            ('ReconstructTiltedTV', dict(axis_file=axis)),
+            ('ReconstructTiltedTV', dict(axis_file=axis, save_every=10, save_dir=tmp)),
+            ('ReconstructRESIRE', dict(axis_file=axis, n_iter=20, save_every=10, save_dir=tmp)),
             ('MLLStageCorrection', dict(angle_shift=0.5, scale_z=1.05)),
             ('transpose', dict(axes='[1,0,2]')),
-            ('tomobar_slab2', dict(slice_index=24)),
+            ('tomobar_slab2', dict(slice_index=24, save_every=5, save_dir=tmp)),
         ]
         for name, overrides in cases:
             print('\n=====', name, flush=True)
@@ -111,8 +112,23 @@ def main():
             except Exception:
                 traceback.print_exc(file=sys.stdout)
                 failed.append(name)
-        for name, checks in (('FindRotationCenter', 5), ('FindRotationAxis', 5)):
-            stopped = run(name, tilt_series(), CanceledAfter(checks)) is None
+                continue
+            if 'save_every' in overrides:
+                files = list(Path(tmp).glob(name + '_*/iteration_*.tif'))
+                print('PASS' if files else 'FAIL', 'saved', len(files), 'files', flush=True)
+                if not files:
+                    failed.append('saving from ' + name)
+
+        cancelable = ('AlignCoMCrossCorrelation', 'AlignTomographyStack',
+                      'ResampleSavedTransforms', 'GenfireAngularRefinement',
+                      'MLLStageCorrection', 'FindRotationCenter', 'FindRotationAxis',
+                      'ReconstructTiltedTV', 'ReconstructRESIRE', 'tomobar_slab2')
+        for name in cancelable:
+            data = tilt_series()
+            before = data.active_scalars.copy()
+            out = run(name, data, CanceledAfter(5), **dict(cases)[name])
+            # v2 operators return nothing; v1 operators must leave the data as it was.
+            stopped = out is None or np.array_equal(out.active_scalars, before)
             print('PASS' if stopped else 'FAIL', 'cancel', name, flush=True)
             if not stopped:
                 failed.append('cancel ' + name)

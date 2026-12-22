@@ -3,6 +3,7 @@
   "name": "ResampleSavedTransforms",
   "label": "Apply Saved Alignment Transforms (HXN)",
   "description": "Apply output-to-input transforms saved by Align Tomography Stack to the ORIGINAL (unaligned) tilt series. No registration is performed.",
+  "supportsCancel": true,
   "inputs": [
     {
       "name": "volume",

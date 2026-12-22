@@ -109,15 +109,30 @@ def _jsonable(x):
     return x
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class AlignTomographyStack(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, method=1, translation_strategy=0, events='',
-                  smooth_spacing=35, lags='1,2,4', registration_sigma=1.4,
-                  scale_threshold=0.015, shear_threshold=0.012, max_scale=0.08,
-                  max_shear=0.035, max_shift=60.0, interpolation=2,
-                  clip_nonnegative=True, normalize_sum=False,
-                  normalization_target='mean', replace_nonfinite=True,
-                  threads=2, code_dir='', save_transforms='',
-                  align_all_channels=True):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('AlignTomographyStack: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, method=1, translation_strategy=0, events='',
+             smooth_spacing=35, lags='1,2,4', registration_sigma=1.4,
+             scale_threshold=0.015, shear_threshold=0.012, max_scale=0.08,
+             max_shear=0.035, max_shift=60.0, interpolation=2,
+             clip_nonnegative=True, normalize_sum=False,
+             normalization_target='mean', replace_nonfinite=True,
+             threads=2, code_dir='', save_transforms='',
+             align_all_channels=True):
         atn = _load_module(code_dir)
         channels = importlib.import_module('tomviz_channels')
         method = _choice(method, METHODS)
@@ -134,8 +149,7 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
         if n_bad:
             print('AlignTomographyStack: set %d nonfinite pixels to 0' % n_bad)
         self.progress.value = 1
-        if getattr(self, 'canceled', False):
-            return None
+        self._check()
 
         print('AlignTomographyStack: %s, %s, %d projections of %d x %d (y, x)'
               % (method, interpolation, *stack.shape))
@@ -149,7 +163,8 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             interpolation=interpolation, return_info=True,
             normalize_sum=bool(normalize_sum),
             normalization_target=normalization_target,
-            clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative))
+            clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative),
+            check=self._check)
         self.progress.value = 2
 
         metrics = {}
@@ -191,6 +206,6 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
         if align_all_channels:
             channels.align_other_channels(out, ds, info['transforms'], atn.resample_aligned_stack,
                                           _view, _from_stack, rotation_axis,
-                                          interpolation, clip_nonnegative)
+                                          interpolation, clip_nonnegative, self._check)
         self.progress.value = 3
         return {'volume': out}

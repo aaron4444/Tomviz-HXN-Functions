@@ -8,7 +8,7 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 |---|---|
 | `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), phase unwrapping, transpose |
 | `alignment/` | Stage correction, projection alignment, rotation center and axis |
-| `reconstruction/` | Tilted TV, ToMoBAR, PFITRE |
+| `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE |
 | `segmentation/` | SAM 3, threshold mask |
 | `other/` | BRISQUE and sinogram quality scores, data sources |
 | `tomo_recon/` | Python modules the operators import |
@@ -105,9 +105,16 @@ environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PA
   from the X to the Z stage at +-45 degrees. Run it before alignment. Its interactive
   comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
   versions should fall back to a plain parameter form (not tested).
-- **Cancel** stops Find Rotation Center, Find Rotation Axis, ReconstructPFITRE,
-  `PFITRE_150` and `PFITRE_2d_centers`, usually within about a second. The data stays as
-  it was; partial results are discarded.
+- **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written
+  from the paper, not from the authors' MATLAB code. It uses the same projector and
+  `rotation_axis.json` as Tilted TV instead of the paper's Fourier or sub-voxel projector.
+  It sharpens slowly; compare saved iterations to choose when to stop.
+- **Intermediate results:** in Tilted TV, RESIRE, ReconstructPFITRE and `tomobar_slab2`,
+  set **Save every N iterations** and a save folder. Each run writes float32 TIFFs into a
+  new time-stamped folder, one full volume per file.
+- **Cancel** stops the alignment, rotation axis, GENFIRE and reconstruction operators,
+  usually within about a second. The data stays as it was. Intermediate files already
+  saved are kept.
 - **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
   choose a method.
 

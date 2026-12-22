@@ -1,0 +1,194 @@
+"""RESIRE reconstruction with a tilted rotation axis (tomo_recon/resire.py).
+
+Real space iterative reconstruction, Pham et al., Sci. Rep. 13, 5624 (2023). Geometry
+comes from rotation_axis.json written by Find Rotation Axis, or from the manual
+values. Input is the ALIGNED tilt series; output is a volume.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import tomviz.nodes
+
+
+def _load(code_dir, module):
+    code_dir = (code_dir or '').strip()
+    if code_dir:
+        if not os.path.isdir(code_dir):
+            raise ValueError('Code folder not found: %s' % code_dir)
+        if code_dir not in sys.path:
+            sys.path.insert(0, code_dir)
+    try:
+        return __import__(module)
+    except ImportError as exc:
+        raise ImportError(
+            'Could not import %s. Set "Code folder" to the folder holding '
+            'tomography_workflow.py, find_rotation_center.py, '
+            'recon_tomo_tv_tilted.py and align_tomography_normalized.py '
+            '(needs numpy, scipy, scikit-image, tifffile, opencv-python). '
+            'Original error: %s' % (module, exc))
+
+
+def _choice(value, names):
+    if isinstance(value, str) and value in names:
+        return value
+    return names[int(value)]
+
+
+def _first_input(inputs):
+    if 'volume' in inputs:
+        return 'volume', inputs['volume']
+    key = next(iter(inputs))
+    return key, inputs[key]
+
+
+def _view(arr, rotation_axis=0):
+    """tomviz (x, y, tilt) array -> (tilt, rows, columns); rows run ALONG the
+    rotation axis. rotation_axis 0: axis along array y; 1: along array x."""
+    return arr.transpose(2, 1, 0) if int(rotation_axis) == 0 else arr.transpose(2, 0, 1)
+
+
+def _from_stack(stack, rotation_axis=0):
+    """Inverse of _view: (tilt, rows, columns) -> tomviz (x, y, tilt)."""
+    return stack.transpose(2, 1, 0) if int(rotation_axis) == 0 else stack.transpose(1, 2, 0)
+
+
+def _replace_active(ds, array, tilt_angles=None):
+    """New dataset (the input is never modified) with the active array replaced."""
+    out = ds.empty_copy()
+    for name in ds.scalars_names:
+        out.set_scalars(name, ds.scalars(name))
+    out.active_name = ds.active_name
+    out.set_scalars(ds.active_name, array)
+    if tilt_angles is not None:
+        out.tilt_angles = np.asarray(tilt_angles, float)
+    return out
+
+
+def _tilt_series(ds, replace_nonfinite=True, rotation_axis=0):
+    """float32 (tilt, y, x) copy and unwrapped angles in degrees."""
+    arr = ds.active_scalars
+    if arr is None or arr.ndim != 3:
+        raise ValueError('Expected a 3D tilt series (x, y, tilt)')
+    stack = np.array(_view(arr, rotation_axis), dtype=np.float32, order='C')
+    angles = getattr(ds, 'tilt_angles', None)
+    if angles is None or len(angles) != stack.shape[0]:
+        raise ValueError('Tilt angles (degrees) matching the %d projections are '
+                         'required' % stack.shape[0])
+    a = np.rad2deg(np.unwrap(np.deg2rad(np.asarray(angles, float))))
+    if not np.isfinite(a).all() or np.unique(np.round(a, 7)).size < 6:
+        raise ValueError('Need at least six distinct finite tilt angles')
+    bad = ~np.isfinite(stack)
+    if bad.any():
+        if not replace_nonfinite:
+            raise ValueError('%d nonfinite pixels in the tilt series' % bad.sum())
+        stack[bad] = 0
+    return stack, a
+
+
+def _valid_mask(shape, transforms, margin=2.0):
+    """True where output pixels map inside the original measured field of view."""
+    n, h, w = shape
+    m = np.asarray(transforms, float)
+    if m.shape != (n, 3, 3) or not np.isfinite(m).all():
+        raise ValueError('Transforms must have shape (%d, 3, 3)' % n)
+    yy, xx = np.indices((h, w), dtype=float)
+    mask = np.empty(shape, bool)
+    for i, t in enumerate(m):
+        x = t[0, 0] * xx + t[0, 1] * yy + t[0, 2]
+        y = t[1, 0] * xx + t[1, 1] * yy + t[1, 2]
+        mask[i] = ((x >= margin - 1e-8) & (x <= w - 1 - margin + 1e-8) &
+                   (y >= margin - 1e-8) & (y <= h - 1 - margin + 1e-8))
+    return mask
+
+
+def _mask_from_file(path, shape, margin):
+    if not path:
+        return None
+    if not os.path.isfile(path):
+        raise ValueError('Transforms file not found: %s' % path)
+    return _valid_mask(shape, np.load(path, allow_pickle=False), margin)
+
+
+DEVICES = ['auto', 'cpu', 'gpu']
+
+
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
+class ReconstructRESIRE(tomviz.nodes.TransformNode):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('ReconstructRESIRE: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, n_iter=150, step=2.0,
+             support_radius=0.0, positivity=True, output_size=0, device=0, axis_file='',
+             manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
+             axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
+             replace_nonfinite=True, save_every=0, save_dir='', code_dir=''):
+        rec = _load(code_dir, 'resire')
+        make_saver = _load(code_dir, 'intermediate').make_saver
+        use_gpu = {'auto': 'auto', 'cpu': False, 'gpu': True}[_choice(device, DEVICES)]
+        key, ds = _first_input(inputs)
+        stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
+        n, h, w = stack.shape
+
+        if manual_axis:
+            c, t = float(rotation_center), float(axis_tilt_deg)
+            r = (h // 2) if float(axis_reference_row) < 0 else float(axis_reference_row)
+            if c < 0:
+                raise ValueError('Manual axis needs a rotation center >= 0')
+        else:
+            if not axis_file or not os.path.isfile(axis_file):
+                raise ValueError('Select the rotation_axis.json from Find Rotation Axis (run it '
+                                 'with "Save calibration to folder" set), '
+                                 'or tick "Use manual axis values"')
+            with open(axis_file) as f:
+                axis = json.load(f)
+            c, t, r = (float(axis[k]) for k in
+                       ('rotation_center', 'axis_tilt_deg', 'axis_reference_row'))
+            if axis.get('status') == 'provisional':
+                print('ReconstructRESIRE: WARNING axis calibration is provisional')
+        if not (np.isfinite([c, t, r]).all() and 0 <= c <= w - 1 and 0 <= r <= h - 1
+                and abs(t) < 90):
+            raise ValueError('Invalid axis geometry: center %s, tilt %s, row %s '
+                             '(detector is %d rows x %d columns)' % (c, t, r, h, w))
+        mask = _mask_from_file(transforms_file, stack.shape, float(mask_margin))
+        if mask is not None and not mask.reshape(n, -1).any(1).all():
+            raise RuntimeError('A frame has no valid detector pixels')
+        print('ReconstructRESIRE: %d it, t %g, center %.3f, tilt %.3f deg, row %.1f, %s'
+              % (int(n_iter), float(step), c, t, r,
+                 'masked' if mask is not None else 'no mask'))
+
+        save = make_saver(save_dir, save_every, 'ReconstructRESIRE')
+        volume, info = rec.resire(
+            stack, angles, n_iter=int(n_iter), step=float(step),
+            positivity=bool(positivity), support_radius=float(support_radius),
+            output_size=int(output_size) if int(output_size) > 0 else None,
+            use_gpu=use_gpu, rotation_center=c, axis_tilt_deg=t, axis_reference_row=r,
+            valid_mask=mask, check=self._check, on_iteration=save)
+        if not np.isfinite(volume).all():
+            raise RuntimeError('Reconstruction contains nonfinite values')
+        print('  final R-factor %.4f | GPU used: %s'
+              % (info['r_factor'][-1], info['used_gpu']))
+
+        vol = np.asarray(volume, dtype=np.float32)       # (rows, depth, columns)
+        # Rotation axis along array y: rows -> y, columns -> x, depth -> z.
+        # Along array x: tomviz's own convention (slices along axis 0).
+        arr = vol.transpose(2, 0, 1) if int(rotation_axis) == 0 else vol
+        out = ds.empty_copy()
+        out.set_scalars(ds.active_name, np.ascontiguousarray(arr))
+        out.active_name = ds.active_name
+        out.tilt_angles = None
+        out.tilt_axis = None
+        return {'volume': out}

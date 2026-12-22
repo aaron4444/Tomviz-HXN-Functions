@@ -85,11 +85,26 @@ def _tilt_series(ds, replace_nonfinite=True, rotation_axis=0):
     return stack, n_bad
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class ResampleSavedTransforms(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, transforms_file='', interpolation=2,
-                  clip_nonnegative=True, normalize_sum=False,
-                  normalization_target='mean', replace_nonfinite=True,
-                  threads=2, code_dir='', align_all_channels=True):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('ResampleSavedTransforms: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, transforms_file='', interpolation=2,
+             clip_nonnegative=True, normalize_sum=False,
+             normalization_target='mean', replace_nonfinite=True,
+             threads=2, code_dir='', align_all_channels=True):
         atn = _load_module(code_dir)
         channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, INTERPS)
@@ -110,12 +125,13 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
             stack, transforms, interpolation=interpolation,
             clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative),
             normalize_sum=bool(normalize_sum),
-            normalization_target=normalization_target, return_info=True)
+            normalization_target=normalization_target, return_info=True,
+            check=self._check)
         print('ResampleSavedTransforms: applied %s with %s interpolation'
               % (os.path.basename(transforms_file), interpolation))
         out = _replace_active(ds, _from_stack(aligned, rotation_axis))
         if align_all_channels:
             channels.align_other_channels(out, ds, transforms, atn.resample_aligned_stack,
                                           _view, _from_stack, rotation_axis,
-                                          interpolation, clip_nonnegative)
+                                          interpolation, clip_nonnegative, self._check)
         return {'volume': out}

@@ -257,12 +257,14 @@ def _cg(op, b, x0, maxiter, tol, xp):
 
 
 def pfitre_admm(A, data, valid, prox, *, n_iter=10, rho=25.0, cg_iterations=15,
-                cg_tol=1e-5, positivity=True, post=None, initial=None, verbose=True):
+                cg_tol=1e-5, positivity=True, post=None, initial=None, verbose=True,
+                on_iteration=None):
     """ADMM with a plug-in proximal operator.
 
     A      projector with .forward(volume)/.adjoint(projections)/.volume_shape/.xp
     data   projections (angle, row, column), valid a 0/1 weight of the same shape
     prox   callable volume -> volume (the learned regularizer), or None for identity
+    on_iteration  optional, called as on_iteration(k, x, z) after iteration k = 1, 2, ...
     post   optional extra callable applied to z after the prox (e.g. TV)
     Returns (x, z, history); x is the data-fidelity output, z the regularized one.
     """
@@ -310,6 +312,8 @@ def pfitre_admm(A, data, valid, prox, *, n_iter=10, rho=25.0, cg_iterations=15,
         if verbose:
             print('  ADMM %2d/%d: data RMSE %.5g | |x-z|/|x| %.4g | CG %d it (res %.2g)'
                   % (k + 1, n_iter, rmse, primal, cg_it, cg_res), flush=True)
+        if on_iteration is not None:
+            on_iteration(k + 1, x, z)
     return x, z, history
 
 
@@ -355,7 +359,7 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
              output=0, batch_size=4, output_size=0, device=0, axis_file='',
              manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
              axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
-             replace_nonfinite=True, code_dir=''):
+             replace_nonfinite=True, save_every=0, save_dir='', code_dir=''):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
         regularizer = _choice(regularizer, REGULARIZERS)
         norm = _choice(normalization, NORMS)
@@ -428,10 +432,14 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
         if prox is not None and A.volume_shape[1] != A.volume_shape[2]:
             raise ValueError('Network regularizer needs square axial slices')
 
+        saver = _load(code_dir, 'intermediate').make_saver(save_dir, save_every,
+                                                           'ReconstructPFITRE')
+        save = None if saver is None else \
+            (lambda k, x, z: saver(k, x if which == 'x' else z))
         x, z, history = pfitre_admm(
             A, data, valid, prox, n_iter=int(n_iter), rho=float(rho),
             cg_iterations=int(cg_iterations), cg_tol=float(cg_tol),
-            positivity=bool(positivity), post=post, verbose=True)
+            positivity=bool(positivity), post=post, verbose=True, on_iteration=save)
         volume = x if which == 'x' else z
         volume = xp.asnumpy(volume) if gpu else np.asarray(volume)
         if not np.isfinite(volume).all():

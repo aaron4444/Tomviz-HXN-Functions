@@ -182,12 +182,27 @@ def com_shifts(stack, angles_deg, background='0', min_mass=0.01):
                     condition=float(np.linalg.cond(A[ok])))
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, align_vertical=True, align_horizontal=True,
-                  max_vertical_shift=20.0, vertical_iterations=4,
-                  background='0', interpolation=2, clip_nonnegative=True,
-                  replace_nonfinite=True, threads=2, code_dir='',
-                  save_transforms='', align_all_channels=True):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('AlignCoMCrossCorrelation: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, align_vertical=True, align_horizontal=True,
+             max_vertical_shift=20.0, vertical_iterations=4,
+             background='0', interpolation=2, clip_nonnegative=True,
+             replace_nonfinite=True, threads=2, code_dir='',
+             save_transforms='', align_all_channels=True):
         atn = _load(code_dir, 'align_tomography_normalized')
         channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, ['linear', 'cubic', 'spline5'])
@@ -199,6 +214,7 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
         n = len(stack)
         dy = vertical_shifts(stack, float(max_vertical_shift), int(vertical_iterations)) \
             if align_vertical else np.zeros(n)
+        self._check()
         dx, info = (com_shifts(stack, angles, background) if align_horizontal
                     else (np.zeros(n), {}))
         print('AlignCoMCrossCorrelation: max |dy| %.2f px, max |dx| %.2f px'
@@ -211,7 +227,8 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
         M[:, 1, 2] = -dy
         aligned = atn.resample_aligned_stack(stack, M, interpolation=interpolation,
                                              clip_nonnegative=channels.clip_is_safe(
-                                                 stack, clip_nonnegative))
+                                                 stack, clip_nonnegative),
+                                             check=self._check)
         if save_transforms:
             path = str(save_transforms)
             path = path if path.lower().endswith('.npy') else path + '.npy'
@@ -221,5 +238,5 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
         if align_all_channels:
             channels.align_other_channels(out, ds, M, atn.resample_aligned_stack,
                                           _view, _from_stack, rotation_axis,
-                                          interpolation, clip_nonnegative)
+                                          interpolation, clip_nonnegative, self._check)
         return {'volume': out}

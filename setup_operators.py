@@ -41,6 +41,7 @@ OPERATORS = {
     },
     'reconstruction': {
         'ReconstructTiltedTV': 'tomobar',
+        'ReconstructRESIRE': 'tomobar',
         'ReconstructPFITRE': 'pfitre',
         'PFITRE_150': 'pfitre',
         'PFITRE_2d_centers': 'pfitre',

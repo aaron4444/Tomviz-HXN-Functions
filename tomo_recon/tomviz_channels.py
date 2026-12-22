@@ -28,7 +28,7 @@ def require_positive_frames(stack, operator):
 
 
 def align_other_channels(out, source, transforms, resample, view, from_stack,
-                         rotation_axis, interpolation, clip_nonnegative):
+                         rotation_axis, interpolation, clip_nonnegative, check=None):
     """Resample every inactive channel of source into out with the same transforms."""
     done = []
     for name in source.scalars_names:
@@ -38,7 +38,7 @@ def align_other_channels(out, source, transforms, resample, view, from_stack,
                          dtype=np.float32, order='C')
         stack[~np.isfinite(stack)] = 0
         moved = resample(stack, transforms, interpolation=interpolation,
-                         clip_nonnegative=clip_is_safe(stack, clip_nonnegative))
+                         clip_nonnegative=clip_is_safe(stack, clip_nonnegative), check=check)
         out.set_scalars(name, from_stack(moved, rotation_axis))
         done.append(name)
     out.active_name = source.active_name

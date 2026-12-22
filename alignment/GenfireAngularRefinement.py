@@ -224,7 +224,7 @@ def genfire_refine(rec, stack, angles, center, tilt, ref_row, *, binning=2, roun
                    search_deg=3.0, step_deg=0.25, max_shift=6.0, n_iter=5,
                    relaxation=0.5, tv_weight=1e-4, tv_iterations=3, tv_step=0.05,
                    refine_angles=True, refine_shifts=True, shift_only_rounds=0,
-                   use_gpu='auto', progress=None, verbose=True):
+                   use_gpu='auto', progress=None, verbose=True, check=None):
     """Return (angles, shifts_yx_fullres, history). shifts apply to the input."""
     from scipy.ndimage import shift as nd_shift
     n, h, w = stack.shape
@@ -255,7 +255,7 @@ def genfire_refine(rec, stack, angles, center, tilt, ref_row, *, binning=2, roun
             positivity=True, order=1, mode='constant', use_gpu=use_gpu,
             tv_weight=tv_weight, tv_iterations=tv_iterations, tv_step=tv_step,
             verbose=False, rotation_center=cb, axis_tilt_deg=tilt,
-            axis_reference_row=rb, valid_mask=mask, return_info=True)
+            axis_reference_row=rb, valid_mask=mask, return_info=True, check=check)
         v2 = np.asarray(vol, np.float32).reshape(vol.shape[0], -1)
         d_theta = np.zeros(n)
         d_shift = np.zeros((n, 2))
@@ -264,6 +264,7 @@ def genfire_refine(rec, stack, angles, center, tilt, ref_row, *, binning=2, roun
         for j in range(n):
             best = (-2.0, 0.0, 0.0, 0.0)
             for d in deltas:
+                if check is not None: check()
                 proj = rp.project(v2, theta[j] + d)
                 val, dy, dx = ncc_shift(cur[j], proj, max_shift / b if refine_shifts else 0)
                 if abs(d) < 1e-9: base[j] = val
@@ -295,14 +296,29 @@ def genfire_refine(rec, stack, angles, center, tilt, ref_row, *, binning=2, roun
     return theta, shifts, history
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class GenfireAngularRefinement(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, binning=2, rounds=5, search_deg=3.0, step_deg=0.25,
-                  max_shift=6.0, n_iter=5, relaxation=0.5, tv_weight=0.0001,
-                  tv_iterations=3, tv_step=0.05, refine_angles=False,
-                  refine_shifts=True, shift_only_rounds=2, device=0, axis_file='', manual_axis=False,
-                  rotation_center=-1.0, axis_tilt_deg=0.0, axis_reference_row=-1.0,
-                  interpolation=2, clip_nonnegative=True, replace_nonfinite=True,
-                  threads=2, code_dir='', save_report='', align_all_channels=True):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('GenfireAngularRefinement: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, binning=2, rounds=5, search_deg=3.0, step_deg=0.25,
+             max_shift=6.0, n_iter=5, relaxation=0.5, tv_weight=0.0001,
+             tv_iterations=3, tv_step=0.05, refine_angles=False,
+             refine_shifts=True, shift_only_rounds=2, device=0, axis_file='', manual_axis=False,
+             rotation_center=-1.0, axis_tilt_deg=0.0, axis_reference_row=-1.0,
+             interpolation=2, clip_nonnegative=True, replace_nonfinite=True,
+             threads=2, code_dir='', save_report='', align_all_channels=True):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
         atn = _load(code_dir, 'align_tomography_normalized')
         channels = importlib.import_module('tomviz_channels')
@@ -345,7 +361,7 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
             tv_weight=float(tv_weight), tv_iterations=int(tv_iterations),
             tv_step=float(tv_step), refine_angles=bool(refine_angles),
             refine_shifts=bool(refine_shifts), shift_only_rounds=int(shift_only_rounds),
-            use_gpu=use_gpu,
+            use_gpu=use_gpu, check=self._check,
             progress=lambda rr, jj: setattr(self.progress, 'value', rr * n + jj + 1))
         d_angle = theta - angles
         print('  total angle change: rms %.3f deg, max %.3f deg | shift: rms %.2f px, '
@@ -356,7 +372,8 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
         M[:, 1, 2] = -shifts[:, 0]
         aligned = atn.resample_aligned_stack(stack, M, interpolation=interpolation,
                                              clip_nonnegative=channels.clip_is_safe(
-                                                 stack, clip_nonnegative))
+                                                 stack, clip_nonnegative),
+                                             check=self._check)
         if save_report:
             with open(str(save_report), 'w') as f:
                 json.dump(dict(angles_in=angles.tolist(), angles_refined=theta.tolist(),
@@ -367,5 +384,5 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
         if align_all_channels:
             channels.align_other_channels(out, ds, M, atn.resample_aligned_stack,
                                           _view, _from_stack, rotation_axis,
-                                          interpolation, clip_nonnegative)
+                                          interpolation, clip_nonnegative, self._check)
         return {'volume': out}

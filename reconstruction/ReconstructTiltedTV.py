@@ -117,14 +117,30 @@ ALGORITHMS = ['sart', 'sirt']
 DEVICES = ['auto', 'cpu', 'gpu']
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class ReconstructTiltedTV(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, algorithm=0, n_iter=30, relaxation=0.5,
-                  tv_weight=0.0001, tv_iterations=5, tv_step=0.05,
-                  positivity=True, output_size=0, device=0, axis_file='',
-                  manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
-                  axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
-                  replace_nonfinite=True, code_dir=''):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('ReconstructTiltedTV: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, algorithm=0, n_iter=30, relaxation=0.5,
+             tv_weight=0.0001, tv_iterations=5, tv_step=0.05,
+             positivity=True, output_size=0, device=0, axis_file='',
+             manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
+             axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
+             replace_nonfinite=True, save_every=0, save_dir='', code_dir=''):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
+        make_saver = _load(code_dir, 'intermediate').make_saver
         algorithm = _choice(algorithm, ALGORITHMS)
         use_gpu = {'auto': 'auto', 'cpu': False, 'gpu': True}[_choice(device, DEVICES)]
         key, ds = _first_input(inputs)
@@ -158,6 +174,7 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
               '%s' % (algorithm.upper(), int(n_iter), c, t, r,
                       'masked' if mask is not None else 'no mask'))
 
+        save = make_saver(save_dir, save_every, 'ReconstructTiltedTV')
         volume, info = rec.tomography_reconstruction(
             stack, angles, algorithm=algorithm, n_iter=int(n_iter),
             relaxation=float(relaxation),
@@ -165,7 +182,8 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
             positivity=bool(positivity), order=1, mode='constant', use_gpu=use_gpu,
             tv_weight=float(tv_weight), tv_iterations=int(tv_iterations),
             tv_step=float(tv_step), verbose=True, rotation_center=c,
-            axis_tilt_deg=t, axis_reference_row=r, valid_mask=mask, return_info=True)
+            axis_tilt_deg=t, axis_reference_row=r, valid_mask=mask, return_info=True,
+            check=self._check, on_iteration=save)
         if not np.isfinite(volume).all():
             raise RuntimeError('Reconstruction contains nonfinite values')
         print('  relative residual %.4f | GPU used: %s | final RMSE %.5g'

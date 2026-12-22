@@ -3,6 +3,7 @@
   "name": "AlignCoMCrossCorrelation",
   "label": "GENFIRE-style Pre-alignment: xcorr + center of mass (HXN)",
   "description": "Align along a VERTICAL tilt axis by cross-correlating rotation-invariant row profiles, and perpendicular to it by moving each projection's center of mass onto the cos/sin trajectory. Resamples original intensities once; angles unchanged.",
+  "supportsCancel": true,
   "inputs": [
     {
       "name": "volume",

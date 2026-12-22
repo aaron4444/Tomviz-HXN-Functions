@@ -13,6 +13,7 @@ test_stage_scaling() and estimate_stage_scaling() are called by the Tomviz widge
 They compare the two projections on either side of each handover.
 """
 import numpy as np
+import tomviz.operators
 
 
 def stage_scales(angles, angle_shift, scale_x, scale_z, switch_angle=45.0):
@@ -52,37 +53,41 @@ def _stretch(image, scale, width, order, shift=(0.0, 0.0), fill=0.0):
                             mode='constant', cval=fill)
 
 
-def transform(dataset, angle_shift=0.0, scale_x=1.0, scale_z=1.0, rotation_axis=1,
-              switch_angle=45.0, interpolation=1):
-    angles = _angles(dataset)
-    scales, z_stage = stage_scales(angles, angle_shift, scale_x, scale_z, switch_angle)
-    order = 3 if int(interpolation) == 1 else 1
-    # Array axis that is stretched: the detector axis perpendicular to the rotation axis.
-    stretched = 1 if int(rotation_axis) == 1 else 0
+class MLLStageCorrection(tomviz.operators.CancelableOperator):
+    def transform(self, dataset, angle_shift=0.0, scale_x=1.0, scale_z=1.0, rotation_axis=1,
+                  switch_angle=45.0, interpolation=1):
+        angles = _angles(dataset)
+        scales, z_stage = stage_scales(angles, angle_shift, scale_x, scale_z, switch_angle)
+        order = 3 if int(interpolation) == 1 else 1
+        # Array axis that is stretched: the detector axis perpendicular to the rotation axis.
+        stretched = 1 if int(rotation_axis) == 1 else 0
 
-    old_width = dataset.active_scalars.shape[stretched]
-    width = max(old_width, int(np.ceil(old_width * scales.max() - 1e-6)))
-    results = {}
-    for name in dataset.scalars_names:
-        data = np.nan_to_num(np.asarray(dataset.scalars(name), dtype=np.float32),
-                             nan=0.0, posinf=0.0, neginf=0.0)
-        data = np.moveaxis(data, stretched, 1)
-        out = np.empty((data.shape[0], width, data.shape[2]), np.float32)
-        for i, scale in enumerate(scales):
-            out[:, :, i] = _stretch(data[:, :, i], scale, width, order)
-        if data.min() >= 0:
-            np.maximum(out, 0, out=out)      # interpolation overshoot
-        results[name] = np.asfortranarray(np.moveaxis(out, 1, stretched))
-    active = dataset.active_name
-    for name, out in results.items():
-        dataset.set_scalars(name, out)
-    dataset.active_name = active
-    dataset.tilt_angles = angles
+        old_width = dataset.active_scalars.shape[stretched]
+        width = max(old_width, int(np.ceil(old_width * scales.max() - 1e-6)))
+        results = {}
+        for name in dataset.scalars_names:
+            data = np.nan_to_num(np.asarray(dataset.scalars(name), dtype=np.float32),
+                                 nan=0.0, posinf=0.0, neginf=0.0)
+            data = np.moveaxis(data, stretched, 1)
+            out = np.empty((data.shape[0], width, data.shape[2]), np.float32)
+            for i, scale in enumerate(scales):
+                if self.canceled:
+                    print('MLLStageCorrection: canceled')
+                    return              # nothing has been changed yet
+                out[:, :, i] = _stretch(data[:, :, i], scale, width, order)
+            if data.min() >= 0:
+                np.maximum(out, 0, out=out)      # interpolation overshoot
+            results[name] = np.asfortranarray(np.moveaxis(out, 1, stretched))
+        active = dataset.active_name
+        for name, out in results.items():
+            dataset.set_scalars(name, out)
+        dataset.active_name = active
+        dataset.tilt_angles = angles
 
-    print('MLLStageCorrection: stretched array %s by %.4f..%.4f (X stage, %d projections) '
-          'and %.4f..%.4f (Z stage, %d); size %d -> %d px; %d channel(s)'
-          % ('XY'[stretched], *_span(scales[~z_stage]), (~z_stage).sum(),
-             *_span(scales[z_stage]), z_stage.sum(), old_width, width, len(results)))
+        print('MLLStageCorrection: stretched array %s by %.4f..%.4f (X stage, %d projections) '
+              'and %.4f..%.4f (Z stage, %d); size %d -> %d px; %d channel(s)'
+              % ('XY'[stretched], *_span(scales[~z_stage]), (~z_stage).sum(),
+                 *_span(scales[z_stage]), z_stage.sum(), old_width, width, len(results)))
 
 
 def _span(values):

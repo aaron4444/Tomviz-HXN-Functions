@@ -262,6 +262,21 @@
       "default": true
     },
     {
+      "name": "save_every",
+      "label": "Save every N iterations (0 = off)",
+      "description": "Writes intermediate volumes as TIFF files into a new time-stamped folder.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "save_dir",
+      "label": "Save folder for intermediate results",
+      "type": "directory",
+      "default": ""
+    },
+    {
       "name": "code_dir",
       "label": "Code folder (has the tomo_recon .py files)",
       "type": "directory",

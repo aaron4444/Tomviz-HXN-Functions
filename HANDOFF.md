@@ -7,7 +7,7 @@ State of the work on branch `tomviz-workspace`, for picking it up on another mac
 
 - Both pixi environments install and see the GPU. `envs/tomobar/test_gpu.py` passes,
   including the CCPi PD_TV regulariser.
-- `test_operators.py` passes for 13 operators in the ToMoBAR environment. It shows they
+- `test_operators.py` passes for 14 operators in the ToMoBAR environment. It shows they
   run and return finite data on a small phantom, not that the results are good.
 - `tomobar_slab2` on a jitter-free phantom, whose axis is along y, after Transpose Data
   `[1,0,2]`: 0.999 correlation with the true slice.
@@ -18,6 +18,9 @@ State of the work on branch `tomviz-workspace`, for picking it up on another mac
 - In the Tomviz GUI, `tomobar_slab2` ran through the external environment on a real
   ptychography stack. That input was not normalized, so its output is not a valid
   reconstruction.
+- RESIRE on phantoms (0.986 correlation with 181 clean projections) and on the aligned AuAg
+  gold XRF stack: mean relative mismatch 0.10 after 150 iterations, 0.15 for SART + TV
+  after 15. On the unaligned AuAg phase stack both fit badly (0.85 or worse).
 - Tomviz builds from source with the patch, and its environment tests pass. The full
   Tomviz test suite was not run.
 

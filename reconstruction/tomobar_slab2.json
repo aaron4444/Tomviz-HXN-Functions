@@ -18,7 +18,10 @@
     { "name": "detectors_dim_h_pad", "label": "DetectorsDimH_pad (pixels)", "type": "int", "default": 0, "minimum": 0 },
     { "name": "center_rot_offset", "label": "CenterRotOffset (pixels)", "type": "double", "default": 0.0, "precision": 3 },
 
-    { "name": "remove_nans", "label": "Replace NaN/inf with 0", "type": "bool", "default": true }
+    { "name": "remove_nans", "label": "Replace NaN/inf with 0", "type": "bool", "default": true },
+
+    { "name": "save_every", "label": "Save every N iterations (0 = off)", "description": "Writes intermediate volumes as TIFF files into a new time-stamped folder.", "type": "int", "default": 0, "minimum": 0, "maximum": 10000 },
+    { "name": "save_dir", "label": "Save folder for intermediate results", "type": "directory", "default": "" }
   ],
     "inputType": "ImageData",
   "outputType": "Volume"

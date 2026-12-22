@@ -3,6 +3,7 @@
   "name": "AlignTomographyStack",
   "label": "Align Tomography Stack (HXN)",
   "description": "Conservative registration of a tilt series: translation only, event-only affine, or event-only full affine. Original intensities are resampled once. Angles are not modified.",
+  "supportsCancel": true,
   "inputs": [
     {
       "name": "volume",
