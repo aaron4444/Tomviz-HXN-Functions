@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "name": "FindRotationCenter",
+  "label": "Find Rotation Center, one slice (HXN)",
+  "description": "Estimate the rotation center of one detector slice using opposite-angle symmetry, centroid and held-out FBP scores with cross-family consensus. Prints results; data unchanged. Run on the aligned stack.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "slice_index",
+      "label": "Detector row (-1 = middle)",
+      "type": "int",
+      "default": -1,
+      "minimum": -1,
+      "maximum": 100000
+    },
+    {
+      "name": "slice_half_width",
+      "label": "Rows averaged each side",
+      "type": "int",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "name": "center_guess",
+      "label": "Center guess (-1 = detector middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 2
+    },
+    {
+      "name": "search_radius",
+      "label": "Search radius (px)",
+      "type": "double",
+      "default": 25.0,
+      "minimum": 1.0,
+      "maximum": 10000.0,
+      "precision": 1
+    },
+    {
+      "name": "coarse_step",
+      "label": "Coarse step (px)",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.05,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "fine_step",
+      "label": "Fine step (px)",
+      "type": "double",
+      "default": 0.2,
+      "minimum": 0.01,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "max_recon_angles",
+      "label": "Max angles for FBP scores",
+      "type": "int",
+      "default": 60,
+      "minimum": 16,
+      "maximum": 1000
+    },
+    {
+      "name": "agreement_tol",
+      "label": "Method agreement tolerance (px)",
+      "type": "double",
+      "default": 1.5,
+      "minimum": 0.05,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "background",
+      "label": "Background (number or 'edge')",
+      "type": "string",
+      "default": "0"
+    },
+    {
+      "name": "nonnegative",
+      "label": "Signal is nonnegative",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "diagnostics_png",
+      "label": "Save diagnostics PNG (optional)",
+      "type": "save_file",
+      "default": ""
+    }
+  ]
+}

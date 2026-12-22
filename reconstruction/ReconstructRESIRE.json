@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 2,
+  "name": "ReconstructRESIRE",
+  "label": "Reconstruct RESIRE, tilted axis (HXN)",
+  "description": "RESIRE (Pham et al., Sci. Rep. 13, 5624, 2023): gradient descent on the projection mismatch in real space, with positivity and an optional support. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "n_iter",
+      "label": "Iterations",
+      "type": "int",
+      "default": 150,
+      "minimum": 1,
+      "maximum": 10000
+    },
+    {
+      "name": "step",
+      "label": "Normalized step t",
+      "description": "The paper uses 2. Larger converges faster; a value that would diverge is reduced automatically.",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.01,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "support_radius",
+      "label": "Support cylinder radius (0 = off)",
+      "description": "Fraction of the half width. Voxels outside are kept at 0; use only if the whole sample is inside.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1.5,
+      "precision": 3
+    },
+    {
+      "name": "positivity",
+      "label": "Enforce nonnegative",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "output_size",
+      "label": "Output x/y size (0 = automatic)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "device",
+      "label": "Device",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Auto": 0
+        },
+        {
+          "CPU": 1
+        },
+        {
+          "GPU (CuPy)": 2
+        }
+      ]
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "manual_axis",
+      "label": "Use manual axis values instead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "rotation_center",
+      "label": "Manual center (px at reference row)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Manual axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -89.0,
+      "maximum": 89.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Manual reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "transforms_file",
+      "label": "Alignment transforms .npy for FOV mask (optional)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "mask_margin",
+      "label": "Mask margin (px)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 1
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "save_every",
+      "label": "Save every N iterations (0 = off)",
+      "description": "Writes intermediate volumes as TIFF files into a new time-stamped folder.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "save_dir",
+      "label": "Save folder for intermediate results",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

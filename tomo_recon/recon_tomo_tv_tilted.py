@@ -543,6 +543,8 @@ def tomography_reconstruction(
     axis_reference_row=None,
     valid_mask=None,
     return_info=False,
+    check=None,
+    on_iteration=None,
 ):
     """
     Multi-CPU / optional-GPU 3D iterative tomography
@@ -626,7 +628,8 @@ def tomography_reconstruction(
     # Optional geometry-aware path; original code remains the default.
     # In this path, interpolation is linear and boundaries are zero.
     if (rotation_center is not None or axis_tilt_deg != 0 or axis_reference_row is not None
-            or valid_mask is not None or return_info):
+            or valid_mask is not None or return_info or check is not None
+            or on_iteration is not None):
         if order != 1 or mode != "constant":
             raise ValueError("Tilted geometry requires order=1 and mode='constant'")
         return _reconstruct_tilted(
@@ -635,7 +638,8 @@ def tomography_reconstruction(
             use_gpu=use_gpu, tv_weight=tv_weight, tv_iterations=tv_iterations,
             tv_step=tv_step, verbose=verbose, rotation_center=rotation_center,
             axis_tilt_deg=axis_tilt_deg, axis_reference_row=axis_reference_row,
-            valid_mask=valid_mask, return_info=return_info,
+            valid_mask=valid_mask, return_info=return_info, check=check,
+            on_iteration=on_iteration,
         )
 
     projections = np.asarray(
@@ -1082,8 +1086,10 @@ class TiltedAxisProjector:
     """
     def __init__(self, detector_shape, angles, output_size=None,
                  rotation_center=None, axis_tilt_deg=0.,
-                 axis_reference_row=None, use_gpu=False):
+                 axis_reference_row=None, use_gpu=False, check=None):
         from scipy.sparse import coo_matrix
+        # check() is called before every angle; it may raise to stop.
+        self.check = check if check is not None else lambda: None
         self.nz, self.nd = map(int, detector_shape)
         self.n = self.nd if output_size is None else int(output_size)
         if min(self.nz, self.nd, self.n) < 1:
@@ -1145,6 +1151,7 @@ class TiltedAxisProjector:
         src = np.arange(x.size)
         self.P, self.PT = [], []
         for theta in np.deg2rad(self.angles):
+            self.check()
             q = uc + np.cos(theta)*x + np.sin(theta)*y
             i = np.floor(q).astype(np.int64); f = q-i
             rows, cols, vals = [], [], []
@@ -1158,10 +1165,12 @@ class TiltedAxisProjector:
             self.P.append(to_backend(P)); self.PT.append(to_backend(P.T))
 
     def forward_one(self, volume, i):
+        self.check()
         ideal = (self.P[i] @ volume.reshape(self.nz,-1).T).T
         return (self.D @ ideal.reshape(-1)).reshape(self.detector_shape)
 
     def back_one(self, projection, i):
+        self.check()
         ideal = (self.DT @ projection.reshape(-1)).reshape(self.nz,self.nu)
         return (self.PT[i] @ ideal.T).T.reshape(self.volume_shape)
 
@@ -1178,8 +1187,13 @@ class TiltedAxisProjector:
 def _reconstruct_tilted(projections, angles, *, algorithm, n_iter, relaxation,
                         output_size, positivity, use_gpu, tv_weight, tv_iterations,
                         tv_step, verbose, rotation_center, axis_tilt_deg,
-                        axis_reference_row, valid_mask=None, return_info=False):
-    """SIRT or sequential SART with a matched tilted-axis geometry."""
+                        axis_reference_row, valid_mask=None, return_info=False,
+                        check=None, on_iteration=None):
+    """SIRT or sequential SART with a matched tilted-axis geometry.
+
+    check() is called before every projected angle and may raise to stop.
+    on_iteration(k, volume) is called after every iteration k = 1, 2, ...
+    """
     data = np.asarray(projections,dtype=np.float32)
     if data.ndim != 3 or data.shape[0] != len(angles) or not np.isfinite(data).all():
         raise ValueError('Expected finite projections (angle,row,column) matching angles')
@@ -1193,7 +1207,7 @@ def _reconstruct_tilted(projections, angles, *, algorithm, n_iter, relaxation,
         raise RuntimeError('GPU requested but unavailable')
     if verbose: print(f'Preparing matched projector on {"GPU" if gpu else "CPU"} for {len(angles)} angles...', flush=True)
     A = TiltedAxisProjector(data.shape[1:],angles,output_size,rotation_center,
-                            axis_tilt_deg,axis_reference_row,gpu)
+                            axis_tilt_deg,axis_reference_row,gpu,check=check)
     xp = A.xp
     data = xp.asarray(data)
     volume = xp.zeros(A.volume_shape,dtype=xp.float32)
@@ -1238,6 +1252,8 @@ def _reconstruct_tilted(projections, angles, *, algorithm, n_iter, relaxation,
             history.append(value)
             if verbose:
                 print(f'Iteration {it+1:4d}/{n_iter} RMSE = {value:.6g}', flush=True)
+        if on_iteration is not None:
+            on_iteration(it+1,volume)
     if return_info:
         predicted = A.forward(volume)
         residual = xp.where(valid, predicted-data, 0.)

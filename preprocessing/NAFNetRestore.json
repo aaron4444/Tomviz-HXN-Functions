@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 2,
+  "name": "NAFNetRestore",
+  "label": "NAFNet Denoise / Deblur (image or stack)",
+  "description": "Restore the active array with a pretrained NAFNet, one image at a time. The networks were trained on photographs: check that the result adds no false detail.",
+  "externalOnly": true,
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "model",
+      "label": "Model",
+      "description": "SIDD models remove noise. GoPro models remove motion blur; on chip data they invented texture and were unstable on noisy images.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Denoise, large (SIDD width 64)": 0
+        },
+        {
+          "Denoise, small (SIDD width 32)": 1
+        },
+        {
+          "Deblur, large (GoPro width 64)": 2
+        },
+        {
+          "Deblur, small (GoPro width 32)": 3
+        }
+      ]
+    },
+    {
+      "name": "axis",
+      "label": "Images are stacked along",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "X": 0
+        },
+        {
+          "Y": 1
+        },
+        {
+          "Z (tilt series, image stack, single image)": 2
+        }
+      ]
+    },
+    {
+      "name": "image_index",
+      "label": "Only this image (-1 = all)",
+      "type": "int",
+      "default": -1,
+      "minimum": -1
+    },
+    {
+      "name": "strength",
+      "label": "Strength (0 = original, 1 = network output)",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "precision": 2
+    },
+    {
+      "name": "batch_size",
+      "label": "Images per GPU batch",
+      "type": "int",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 64
+    },
+    {
+      "name": "tile",
+      "label": "Tile size for large images (0 = off)",
+      "type": "int",
+      "default": 512,
+      "minimum": 0
+    },
+    {
+      "name": "nafnet_dir",
+      "label": "NAFNet folder (clone of megvii-research/NAFNet)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "weights_dir",
+      "label": "Weights folder",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has image_restoration.py)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

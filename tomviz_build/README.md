@@ -7,13 +7,16 @@ Only needed on Windows, or to change Tomviz itself.
 environments crash on Windows when numpy loads, because Tomviz starts them without
 their DLL folders on `PATH`. Tests are included.
 
-`hxn-widgets.patch` (same commit, any platform) adds HXN changes to Tomviz itself:
+`hxn-widgets.patch` (any platform) goes on after `stage-scaling-widget.patch` and adds:
 
 - `MLLStageFixWidget`: the panel for the MLL Stage Scaling Fix (HXN) operator. Its
   Scan button plots the mismatch across the +/-45 deg piezo switch against the angle
   offset and scaling_Z, and "Use minimum" fills in the best values. Without the patch
   the operator still works, with plain parameter fields.
 - The slice viewer's slider counts slices from 1, like the rest of Tomviz.
+
+`stage-scaling-widget.patch`, against the same commit, adds the interactive dialog used by
+MLL Stage Scale and Angle Correction, with tests.
 
 Needs Visual Studio 2022 Build Tools (C++ workload) and Miniforge. Run in a Miniforge
 prompt from this folder:
@@ -23,6 +26,7 @@ prompt from this folder:
     git -C %TOMVIZ_DEV%\tomviz checkout 0e8ada56a6ac53d03f9138adb4ffbd6b6e5cbb51
     git -C %TOMVIZ_DEV%\tomviz submodule update --init --recursive
     git -C %TOMVIZ_DEV%\tomviz apply "%CD%\windows-external-env-path.patch"
+    git -C %TOMVIZ_DEV%\tomviz apply "%CD%\stage-scaling-widget.patch"
     git -C %TOMVIZ_DEV%\tomviz apply "%CD%\hxn-widgets.patch"
     conda env create -f environment.yml
     conda activate tomviz-dev

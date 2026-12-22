@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 2,
+  "name": "FindRotationAxis",
+  "label": "Find Rotation Axis: center + tilt (HXN)",
+  "description": "Calibrate rotation center and detector-plane axis tilt from several detector rows (robust line fit) plus full-image opposite-angle refinement. Run on the aligned stack; data unchanged. Optionally saves rotation_axis.json for the reconstruction node.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "n_calibration_slices",
+      "label": "Calibration rows",
+      "type": "int",
+      "default": 10,
+      "minimum": 3,
+      "maximum": 200
+    },
+    {
+      "name": "calibration_rows",
+      "label": "Explicit rows (blank = automatic)",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "name": "slice_half_width",
+      "label": "Rows averaged each side",
+      "type": "int",
+      "default": 2,
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "name": "center_guess",
+      "label": "Center guess (-1 = detector middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 2
+    },
+    {
+      "name": "search_radius",
+      "label": "Search radius (px)",
+      "type": "double",
+      "default": 25.0,
+      "minimum": 1.0,
+      "maximum": 10000.0,
+      "precision": 1
+    },
+    {
+      "name": "coarse_step",
+      "label": "Coarse step (px)",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.05,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "fine_step",
+      "label": "Fine step (px)",
+      "type": "double",
+      "default": 0.2,
+      "minimum": 0.01,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "max_recon_angles",
+      "label": "Max angles for FBP scores",
+      "type": "int",
+      "default": 60,
+      "minimum": 16,
+      "maximum": 1000
+    },
+    {
+      "name": "agreement_tol",
+      "label": "Method agreement tolerance (px)",
+      "type": "double",
+      "default": 1.5,
+      "minimum": 0.05,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "fit_tolerance",
+      "label": "Axis fit tolerance (px)",
+      "type": "double",
+      "default": 1.5,
+      "minimum": 0.05,
+      "maximum": 100.0,
+      "precision": 2
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "opposite_axis_refinement",
+      "label": "Opposite-image refinement",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "allow_provisional",
+      "label": "Continue if calibration is provisional",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "transforms_file",
+      "label": "Alignment transforms .npy for FOV mask (optional)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "mask_margin",
+      "label": "Mask margin (px)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 1
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "output_dir",
+      "label": "Save calibration to folder (optional)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

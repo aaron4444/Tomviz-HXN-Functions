@@ -75,13 +75,14 @@ def _warp_final(p, M, interpolation):
 
 def resample_aligned_stack(stack, transforms, interpolation="spline5",
                            clip_nonnegative=False, normalize_sum=False,
-                           normalization_target="mean", return_info=False):
+                           normalization_target="mean", return_info=False, check=None):
     """Apply saved output-to-input (x,y) transforms to ORIGINAL projections.
 
     No registration is performed. Spline5 uses scipy.ndimage; linear and
     cubic use OpenCV. Spline interpolation can produce negative overshoot.
     Optional clipping is applied before optional full-frame normalization.
     Returns float32; input is not modified. Do not use already aligned data.
+    check(), if given, is called before every frame; it may raise to stop.
     """
     _validate_interpolation(interpolation)
     stack = np.asarray(stack, dtype=np.float32)
@@ -94,6 +95,7 @@ def resample_aligned_stack(stack, transforms, interpolation="spline5",
         raise ValueError("Transforms must be affine homogeneous matrices")
     aligned = np.empty(stack.shape, dtype=np.float32)
     for i, (p, M) in enumerate(zip(stack, transforms)):
+        if check is not None: check()
         aligned[i] = _warp_final(p, M, interpolation)
     if clip_nonnegative:
         np.maximum(aligned, 0, out=aligned)
@@ -106,14 +108,26 @@ def resample_aligned_stack(stack, transforms, interpolation="spline5",
 
 
 def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
-              max_scale=.08,max_shear=.035,full_affine=False):
+              max_scale=.08,max_shear=.035,full_affine=False,check=None):
     n,h,w=b.shape; center=np.array([(w-1)/2,(h-1)/2])
-    pairs=np.array([_ecc(b[i],b[i+1],True)[1] for i in range(n-1)])
-    L=pairs[:,:,:2]
+    pairs=[]
+    for i in range(n-1):
+        if check is not None: check()
+        pairs.append(_ecc(b[i],b[i+1],True)[1])
+    pairs=np.array(pairs)
+    L=pairs[:,:,:2]; isolated=[]
+    def exceeds(m,scale,shear): return not (abs(m[0,0]-1)<=scale and abs(m[1,0])<=shear)
     if events is None:
+        # A single bad frame looks like two opposite geometry changes. If its two
+        # neighbors agree with each other, it is an outlier, not an event.
+        for i in range(1,n-1):
+            if (exceeds(L[i-1],max_scale,max_shear) or exceeds(L[i],max_scale,max_shear)):
+                if not exceeds(_ecc(b[i-1],b[i+1],True)[1],scale_threshold,shear_threshold):
+                    isolated.append(i)
         # Exclude isolated shear-only estimates unless explicitly requested.
         events=np.flatnonzero((abs(L[:,0,0]-1)>scale_threshold) |
             ((abs(L[:,1,0])>shear_threshold)&(abs(L[:,0,0]-1)>.006)))+1
+        events=[i for i in events if i not in isolated and i-1 not in isolated]
     events=sorted(set(int(i) for i in events))
     if any(i<1 or i>=n for i in events): raise ValueError("event out of range")
     mats=np.tile(np.eye(3),(n,1,1)); changes=[]
@@ -134,15 +148,16 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
         mats[i]=M@mats[i-1]
         changes.append(dict(frame=i,scale=float(A[0,0]),yx_shear=float(A[1,0]),
                        xy_shear=float(A[0,1]),y_scale=float(A[1,1])))
-    return mats,changes,pairs
+    return mats,changes,pairs,isolated
 
-def _graph_shifts(b,lags=(1,2,4),max_shift=60.,margin=8):
+def _graph_shifts(b,lags=(1,2,4),max_shift=60.,margin=8,check=None):
     n,h,w=b.shape
     if min(h,w)<=2*margin+8: margin=0
     if margin: b=b[:,margin:-margin,margin:-margin].copy()
     edges=[]; shifts=[]; confidence=[]
     for lag in lags:
         for i in range(n-lag):
+            if check is not None: check()
             c,M=_ecc(b[i],b[i+lag])
             d=M[:,2]
             if np.isfinite(d).all() and np.isfinite(c) and c>.35 and np.max(abs(d))<=max_shift:
@@ -205,10 +220,10 @@ def _smooth_trajectory(p,events,spacing=35,jump_threshold=8.):
     return B@coef[:B.shape[1]],persistent
 
 def _align_with_geometry(stack,b,G,events,translation_strategy,smooth_spacing,
-                         lags,max_shift,interpolation):
+                         lags,max_shift,interpolation,check=None):
     n=len(stack)
     prepared=np.array([_warp(p,m) for p,m in zip(b,G)])
-    pose=_graph_shifts(prepared,lags,max_shift)
+    pose=_graph_shifts(prepared,lags,max_shift,check=check)
     base=np.tile(np.median(pose,axis=0),(n,1))
     if translation_strategy=="preserve_smooth":
         base[:,0],jumps=_smooth_trajectory(pose[:,0],events,smooth_spacing)
@@ -221,7 +236,7 @@ def _align_with_geometry(stack,b,G,events,translation_strategy,smooth_spacing,
     for i in range(n):
         T=np.eye(3);T[:2,2]=correction[i]
         M[i]=G[i]@T
-    aligned=resample_aligned_stack(stack,M,interpolation=interpolation)
+    aligned=resample_aligned_stack(stack,M,interpolation=interpolation,check=check)
     coverage=np.logical_and.reduce([_warp(np.ones(stack.shape[1:],np.float32),m)>.999 for m in M])
     return aligned,dict(transforms=M,pose_xy=pose,baseline_xy=base,
                          correction_xy=correction,translation_jumps=jumps,coverage=coverage)
@@ -277,7 +292,7 @@ def align_tomography_stack(stack, method="event_affine", translation_strategy="p
                            shear_threshold=.012,max_scale=.08,max_shear=.035,
                            max_shift=60., interpolation="linear", return_info=False,
                            normalize_sum=False, normalization_target="mean",
-                           clip_nonnegative=False):
+                           clip_nonnegative=False, check=None):
     """Align a (n_angles,ny,nx) stack with bounded, event-only affine changes.
     method: translation | event_affine | event_full_affine.
     Horizontal physical motion is preserved approximately with preserve_smooth;
@@ -293,6 +308,7 @@ def align_tomography_stack(stack, method="event_affine", translation_strategy="p
     normalization_target: mean | median | first | positive numeric sum.
     Default False preserves the original intensity handling. Frame-dependent
     normalization assumes constant total projected signal; use only when valid.
+    check(), if given, is called for every frame; it may raise to stop.
     """
     stack=np.asarray(stack,dtype=np.float32)
     if stack.ndim!=3 or len(stack)<3 or not np.isfinite(stack).all():
@@ -302,18 +318,18 @@ def align_tomography_stack(stack, method="event_affine", translation_strategy="p
     _require_cv2()
     b=_prepare(stack,registration_sigma)
     if method=="translation":
-        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None
+        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None;isolated=[]
         # Use supplied geometry event positions as translation step candidates.
         jump_events=[] if events is None else list(events)
     elif method in ("event_affine","event_full_affine"):
-        G,changes,pairs=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
-                                 method=="event_full_affine")
+        G,changes,pairs,isolated=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
+                                 method=="event_full_affine",check)
         jump_events=[c["frame"] for c in changes]
     else: raise ValueError("unknown method")
     aligned,info=_align_with_geometry(stack,b,G,jump_events,translation_strategy,
-                                      smooth_spacing,lags,max_shift,interpolation)
+                                      smooth_spacing,lags,max_shift,interpolation,check)
     info.update(method=method,translation_strategy=translation_strategy,
-                events=changes,pair_affines=pairs,geometry=G,
+                events=changes,isolated_frames=isolated,pair_affines=pairs,geometry=G,
                 interpolation=interpolation,clip_nonnegative=bool(clip_nonnegative))
     if clip_nonnegative:
         np.maximum(aligned,0,out=aligned)

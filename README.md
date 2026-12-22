@@ -6,10 +6,14 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 
 | Path | What it is |
 |---|---|
-| `*.py` / `*.json` (top folder) | Operators used at HXN; env paths point at the beamline machines |
-| `hxn_functions/` | Newer alignment and reconstruction operators ([list](hxn_functions/README.md)), plus `NormalizeProjections` |
-| `tomo_recon/` | Python modules the `hxn_functions` operators import |
-| `envs/tomobar`, `envs/pfitre` | GPU pixi environments, Linux and Windows |
+| `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), phase unwrapping, transpose |
+| `alignment/` | Stage correction, projection alignment, rotation center and axis |
+| `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE |
+| `segmentation/` | SAM 3, threshold mask |
+| `other/` | BRISQUE and sinogram quality scores, data sources |
+| `tomo_recon/` | Python modules the operators import |
+| `OPERATORS.md` | Notes on the tilted-axis operators |
+| `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `test_operators.py` | Smoke test on synthetic data |
 | `tomviz_build/` | Windows build scripts and a source patch for Tomviz |
@@ -36,6 +40,22 @@ files), an NVIDIA GPU, and Tomviz 3.1.1.
    `--tomobar-env PATH` or `--pfitre-env PATH`. It must contain
    `tomviz-pipeline` 3.1.3 or newer, below 4.
 
+   PFITRE, SAM 3, NAFNet and SCUNet also need code or weights that are not in this
+   repository. Install the matching environment from `envs/`, then pass the folders:
+
+       python setup_operators.py --weights-dir WEIGHTS --pfitre-dir PFITRE --nafnet-dir NAFNet --scunet-dir SCUNet
+
+   | In WEIGHTS | Files | From |
+   |---|---|---|
+   | `pfitre/` | `ckpt_PFITRE.pth` | [PFITRE README](https://github.com/chonghangzhao/PFITRE) |
+   | `sam3/` | `sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
+   | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
+   | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
+
+   The code folders are clones of [PFITRE](https://github.com/chonghangzhao/PFITRE),
+   [NAFNet](https://github.com/megvii-research/NAFNet) and
+   [SCUNet](https://github.com/cszn/SCUNet).
+
 3. Check them.
 
        cd envs/tomobar
@@ -53,16 +73,49 @@ files), an NVIDIA GPU, and Tomviz 3.1.1.
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
 the copies in `local-operators/`.
 
+Tomviz does not look in subfolders. To load the originals at the beamline, whose
+environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PATH`
+(separated by `:` on Linux, `;` on Windows) instead of the top folder.
+
 ## Using them
 
-- **Rotation axis.** The `hxn_functions` operators default to an axis along array y
-  (a vertical axis, as TIFF stacks load). `tomobar_slab2` needs it along array x:
-  run **Transpose Data** with `[1,0,2]` first.
+- **Rotation axis: check it for every dataset.** Compare the -90 and +90 degree frames.
+  If one is the other flipped up-down, the axis is along array x; if flipped
+  left-right, it is along array y. The HXN `.emd` stacks tested so far have it along x.
+  - Operators with a **Rotation axis lies along** setting default to array y, except MLL
+    Stage Correction. For those stacks, set it to **Array X** in every one.
+  - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
+    only if the axis is along y.
+- **ToMoBAR centre.** Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
+  from Find Rotation Axis.
+- **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.
 - **ToMoBAR input** must be positive and normalized. Run **Normalize Projections** first.
 - **Tilt angles** must be set, one per projection. TIFF files don't carry them.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
   Reconstruct Tilted TV with the `rotation_axis.json` it wrote.
-- **ReconstructPFITRE** also needs a clone of
-  [PFITRE](https://github.com/chonghangzhao/PFITRE) and its `ckpt_PFITRE.pth` weights.
+- **ReconstructPFITRE:** the default rho of 25 did not converge on the chip Cu stack; 300
+  gave clean results there. `PFITRE_150` always reconstructs slice 108.
+- **Denoising:** the networks were trained on photographs. Compare against the original
+  before trusting fine detail, and avoid the NAFNet deblur models for measurements.
+- **All channels:** the alignment operators measure the shift on the active channel and
+  apply it to every channel. Turn off "Apply to all channels" to change only the active one.
+- **Mean-subtracted phase** sums to about zero, so center-of-mass alignment and frame-sum
+  normalization cannot use it. Run Normalize Projections first.
+- **MLL Stage Scale and Angle Correction** matches projection sizes where the scan changes
+  from the X to the Z stage at +-45 degrees. Run it before alignment. Its interactive
+  comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
+  versions should fall back to a plain parameter form (not tested).
+- **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written
+  from the paper, not from the authors' MATLAB code. It uses the same projector and
+  `rotation_axis.json` as Tilted TV instead of the paper's Fourier or sub-voxel projector.
+  It sharpens slowly; compare saved iterations to choose when to stop.
+- **Intermediate results:** in Tilted TV, RESIRE, ReconstructPFITRE and `tomobar_slab2`,
+  set **Save every N iterations** and a save folder. Each run writes float32 TIFFs into a
+  new time-stamped folder, one full volume per file.
+- **Cancel** stops the alignment, rotation axis, GENFIRE and reconstruction operators,
+  usually within about a second. The data stays as it was. Intermediate files already
+  saved are kept.
+- **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
+  choose a method.
 
 This repository is public. Data, weights and archives are ignored by git; keep them out.

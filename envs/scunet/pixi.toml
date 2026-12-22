@@ -1,0 +1,25 @@
+# GPU environment for the SCUNet (cszn/SCUNet) Tomviz operator.
+# The model code is a separate clone and the weights a separate download.
+
+[workspace]
+name = "scunet-tomviz"
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64"]
+version = "0.1.0"
+
+[system-requirements]
+cuda = "12.0"
+
+[dependencies]
+python = "3.13.*"
+cuda-version = "12.9.*"
+pytorch = { version = ">=2.7", build = "*cuda*" }
+numpy = "*"
+tifffile = "*"
+tomviz-pipeline = "3.2.2.*"
+einops = "*"
+# SCUNet imports timm.models.layers, an old location that timm may drop.
+timm = "1.0.*"
+
+[pypi-dependencies]
+thop = "*"

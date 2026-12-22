@@ -1,32 +1,32 @@
 diff --git a/tomviz/Behaviors.cxx b/tomviz/Behaviors.cxx
-index fbc59bc5..a74b67e4 100644
+index 4187750f..89f686a9 100644
 --- a/tomviz/Behaviors.cxx
 +++ b/tomviz/Behaviors.cxx
-@@ -14,6 +14,7 @@
- #include "LabelSelectionWidget.h"
+@@ -15,6 +15,7 @@
  #include "ThresholdRangeWidget.h"
  #include "ShiftRotationCenterWidget.h"
+ #include "StageScalingWidget.h"
 +#include "MLLStageFixWidget.h"
  #include "RotateAlignWidget.h"
  #include "CustomNodeWidgetRegistry.h"
  #include "ClippingRangeBehavior.h"
-@@ -129,6 +130,8 @@ void Behaviors::registerCustomOperatorUIs()
-     "RotationAlignWidget", /*needsData=*/true);
-   registerCustomNodeWidget<ShiftRotationCenterWidget>(
+@@ -132,6 +133,8 @@ void Behaviors::registerCustomOperatorUIs()
      "ShiftRotationCenterWidget", /*needsData=*/true);
+   registerCustomNodeWidget<StageScalingWidget>(
+     "StageScalingWidget", /*needsData=*/true);
 +  registerCustomNodeWidget<MLLStageFixWidget>(
 +    "MLLStageFixWidget", /*needsData=*/true);
    registerCustomNodeWidget<ManualManipulationWidget>(
      "ManualManipulationWidget", /*needsData=*/true);
    registerCustomNodeWidget<SelectCylinderWidget>(
 diff --git a/tomviz/CMakeLists.txt b/tomviz/CMakeLists.txt
-index ed9b2263..8b9971fc 100644
+index afbe7c1b..961d9680 100644
 --- a/tomviz/CMakeLists.txt
 +++ b/tomviz/CMakeLists.txt
-@@ -100,6 +100,8 @@ set(SOURCES
-   FxiFormat.h
-   ShiftRotationCenterWidget.cxx
+@@ -102,6 +102,8 @@ set(SOURCES
    ShiftRotationCenterWidget.h
+   StageScalingWidget.cxx
+   StageScalingWidget.h
 +  MLLStageFixWidget.cxx
 +  MLLStageFixWidget.h
    GenericHDF5Format.cxx

@@ -1,0 +1,286 @@
+{
+  "schemaVersion": 2,
+  "name": "ReconstructPFITRE",
+  "label": "Reconstruct PFITRE (ADMM + CNN), tilted axis (HXN)",
+  "description": "Tilted-axis ADMM reconstruction that uses the PFITRE CNN (Zhao et al., npj Comput Mater 2025) as the regularizer instead of TV. Same geometry inputs as the TV node. Aligned tilt series in, Volume out.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "regularizer",
+      "label": "Regularizer",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "PFITRE network": 0
+        },
+        {
+          "None (plain ADMM baseline)": 1
+        }
+      ],
+      "description": "PFITRE needs the PFITRE repo folder, the pretrained weights, torch and torchvision."
+    },
+    {
+      "name": "pfitre_dir",
+      "label": "PFITRE folder (has PFITRE_Net.py)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "weights_file",
+      "label": "PFITRE weights (ckpt_PFITRE.pth)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "n_iter",
+      "label": "ADMM iterations",
+      "type": "int",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 200
+    },
+    {
+      "name": "rho",
+      "label": "Regularization weight rho",
+      "type": "double",
+      "default": 25.0,
+      "minimum": 0.001,
+      "maximum": 100000.0,
+      "precision": 3,
+      "description": "Higher = more pull toward the network output. The PFITRE demos use 20-50 for 2D slices; the data term grows with the number of angles, so scale rho up for many angles."
+    },
+    {
+      "name": "cg_iterations",
+      "label": "CG iterations per ADMM step",
+      "type": "int",
+      "default": 15,
+      "minimum": 1,
+      "maximum": 500
+    },
+    {
+      "name": "cg_tol",
+      "label": "CG relative tolerance",
+      "type": "double",
+      "default": 1e-05,
+      "minimum": 1e-12,
+      "maximum": 1.0,
+      "precision": 8
+    },
+    {
+      "name": "normalization",
+      "label": "Slice normalization before the network",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Min/max of each slice": 0
+        },
+        {
+          "Quantiles (for hot pixels)": 1
+        }
+      ]
+    },
+    {
+      "name": "norm_quantile",
+      "label": "Quantile (quantile mode)",
+      "type": "double",
+      "default": 0.02,
+      "minimum": 0.0,
+      "maximum": 0.49,
+      "precision": 3
+    },
+    {
+      "name": "mask_boundary",
+      "label": "Zero outside a circle before the network",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "mask_ratio",
+      "label": "Circle diameter / image width",
+      "type": "double",
+      "default": 0.95,
+      "minimum": 0.1,
+      "maximum": 1.0,
+      "precision": 2
+    },
+    {
+      "name": "apply_tv",
+      "label": "Extra per-slice TV after the network",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "tv_weight",
+      "label": "TV Bregman weight (smaller = smoother)",
+      "type": "double",
+      "default": 200.0,
+      "minimum": 0.01,
+      "maximum": 100000.0,
+      "precision": 2
+    },
+    {
+      "name": "positivity",
+      "label": "Enforce nonnegative",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "output",
+      "label": "Return",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Data-consistent x (as the original code)": 0
+        },
+        {
+          "Network-regularized z": 1
+        }
+      ]
+    },
+    {
+      "name": "batch_size",
+      "label": "Slices per network batch",
+      "type": "int",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 256
+    },
+    {
+      "name": "output_size",
+      "label": "Output x/y size (0 = automatic)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "device",
+      "label": "Device",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Auto": 0
+        },
+        {
+          "CPU": 1
+        },
+        {
+          "GPU (CuPy)": 2
+        }
+      ],
+      "description": "Applies to both the projector (CuPy) and the network (torch CUDA)."
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "manual_axis",
+      "label": "Use manual axis values instead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "rotation_center",
+      "label": "Manual center (px at reference row)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Manual axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -89.0,
+      "maximum": 89.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Manual reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "transforms_file",
+      "label": "Alignment transforms .npy for FOV mask (optional)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "mask_margin",
+      "label": "Mask margin (px)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 1
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "save_every",
+      "label": "Save every N iterations (0 = off)",
+      "description": "Writes intermediate volumes as TIFF files into a new time-stamped folder.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "save_dir",
+      "label": "Save folder for intermediate results",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

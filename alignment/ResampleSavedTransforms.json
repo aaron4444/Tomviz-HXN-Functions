@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "name": "ResampleSavedTransforms",
+  "label": "Apply Saved Alignment Transforms (HXN)",
+  "description": "Apply output-to-input transforms saved by Align Tomography Stack to the ORIGINAL (unaligned) tilt series. No registration is performed.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "transforms_file",
+      "label": "Transforms .npy",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "interpolation",
+      "label": "Final interpolation",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "Linear (OpenCV)": 0
+        },
+        {
+          "Cubic (OpenCV)": 1
+        },
+        {
+          "Spline order 5 (SciPy)": 2
+        }
+      ]
+    },
+    {
+      "name": "align_all_channels",
+      "label": "Apply to all channels",
+      "description": "Measure the alignment on the active channel and apply the same transforms to every other channel.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "clip_nonnegative",
+      "label": "Clip negative overshoot to 0",
+      "type": "bool",
+      "default": true,
+      "description": "Removes small negative values created by interpolation. Skipped for a channel that already has negative values, such as phase."
+    },
+    {
+      "name": "normalize_sum",
+      "label": "Equalize frame sums after alignment",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "normalization_target",
+      "label": "Frame-sum target (mean, median, first, or number)",
+      "type": "string",
+      "default": "mean"
+    },
+    {
+      "name": "replace_nonfinite",
+      "label": "Replace NaN/Inf with 0",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "threads",
+      "label": "OpenCV threads",
+      "type": "int",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 128
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has align_tomography_normalized.py)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

@@ -84,7 +84,7 @@ def valid_detector_mask(shape, transforms, margin=2.):
 def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
         slice_half_width=2, center_options=None, axis_reference_row=None,
         rotation_center=None, axis_tilt_deg=None, fit_tolerance=1.5,
-        allow_provisional=True, verbose=True):
+        allow_provisional=True, verbose=True, check=None):
     """Estimate centers at multiple detector rows and robustly fit a straight axis.
 
     Row centers use all four existing methods by default. Two FBP methods
@@ -92,6 +92,7 @@ def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
     Tilt is the detector-plane component only, in square-pixel coordinates.
     Manual center is defined at axis_reference_row. Both manual parameters
     bypass estimation. A manual tilt fixes the slope during the fit.
+    check(), if given, is called throughout; it may raise to stop.
     """
     h,w=stack.shape[1:]
     ref=float(h//2 if axis_reference_row is None else axis_reference_row)
@@ -118,7 +119,7 @@ def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
     if axis_tilt_deg is None and len(rows)<3: raise ValueError('Need >=3 distinct rows for tilt')
     opts=dict(search_radius=25.,coarse_step=1.,fine_step=.2,max_recon_angles=60,agreement_tol=1.5)
     opts.update(center_options or {})
-    forbidden={'slice_index','slice_half_width','angle_unit','return_info','verbose'} & opts.keys()
+    forbidden={'slice_index','slice_half_width','angle_unit','return_info','verbose','check'} & opts.keys()
     if forbidden: raise ValueError('Pass these options via workflow, not center_options: '+str(forbidden))
     records=[]; diagnostics={}; messages=[]
     for row in rows:
@@ -127,7 +128,7 @@ def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
                     method_spread=None,warnings=[],used=False,residual=None)
         try:
             c,info=find_rotation_center(stack,angles_deg,slice_index=int(row),
-                slice_half_width=slice_half_width,angle_unit='degree',return_info=True,verbose=False,**opts)
+                slice_half_width=slice_half_width,angle_unit='degree',return_info=True,verbose=False,check=check,**opts)
             if not np.isfinite(c) or not 0<=c<=w-1: raise ValueError('Center outside detector')
             diagnostics[int(row)]=info
             methods={k:float(v['center']) for k,v in info['estimates'].items()}
@@ -193,7 +194,7 @@ def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
 
 
 def refine_axis_opposite_images(stack, angles_deg, axis, valid_mask=None,
-        *, center_radius=3., tilt_radius_deg=3., max_pairs=12, tolerance_deg=2.):
+        *, center_radius=3., tilt_radius_deg=3., max_pairs=12, tolerance_deg=2., check=None):
     """Fit reflection about a single detector-plane line to full opposite images.
 
     A true opposite projection is reflected across the tilted axis (mixing rows
@@ -201,6 +202,7 @@ def refine_axis_opposite_images(stack, angles_deg, axis, valid_mask=None,
     over a fixed valid overlap across the entire search box. Returns diagnostics;
     caller decides whether to accept. Near-opposite interpolation is restricted
     to short angular gaps. No measurement is resampled for reconstruction.
+    check(), if given, is called for every image pair; it may raise to stop.
     """
     a=np.asarray(angles_deg,float); order=np.argsort(a); a=a[order]
     p=np.asarray(stack)[order]; masks=np.ones(p.shape,bool) if valid_mask is None else np.asarray(valid_mask,bool)[order]
@@ -225,6 +227,7 @@ def refine_axis_opposite_images(stack, angles_deg, axis, valid_mask=None,
     # Sample each corner and midpoint of the small search box; keep overlap fixed.
     grid=[(c,t) for c in [lo[0],c0,hi[0]] for t in [lo[1],t0,hi[1]]]
     for i,j,k,q in pairs:
+        if check is not None: check()
         other=(1-q)*p[j]+q*p[k]; other_mask=masks[j]&masks[k]
         base=masks[i].copy()
         for c,t in grid:
@@ -240,6 +243,7 @@ def refine_axis_opposite_images(stack, angles_deg, axis, valid_mask=None,
     def score(v):
         c,t=v; costs=[]
         for x,y,first,other,other_mask in prepared:
+            if check is not None: check()
             coords=reflect(x,y,c,t)
             # Numerical guard for points between sampled search-box corners.
             if np.mean(map_coordinates(other_mask.astype(np.float32),coords,order=1,mode='constant',cval=0.,prefilter=False)>.999)<.995:

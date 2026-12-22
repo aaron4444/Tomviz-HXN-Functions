@@ -1,0 +1,15 @@
+{
+  "name": "MLLStageCorrection",
+  "label": "MLL Stage Scale and Angle Correction",
+  "description": "Corrects the size change where the MLL scan hands over between the X stage (near 0 degrees) and the Z stage (beyond +-45 degrees), and an offset of the tilt angle. Projections are stretched about their middle, perpendicular to the rotation axis, in every channel. Run it before alignment. Only the ratio of the two scales can be measured from the data.",
+  "widget": "StageScalingWidget",
+  "apply_to_each_array": false,
+  "parameters": [
+    {"name": "angle_shift", "label": "Angle shift (deg)", "description": "Nominal minus true tilt angle.", "type": "double", "default": 0.0, "minimum": -30.0, "maximum": 30.0, "precision": 4, "step": 0.1},
+    {"name": "scale_x", "label": "X stage scale", "description": "Stretch of the projections scanned with the X stage (below the switch angle).", "type": "double", "default": 1.0, "minimum": 0.2, "maximum": 5.0, "precision": 4, "step": 0.005},
+    {"name": "scale_z", "label": "Z stage scale", "description": "Stretch of the projections scanned with the Z stage (at and above the switch angle).", "type": "double", "default": 1.0, "minimum": 0.2, "maximum": 5.0, "precision": 4, "step": 0.005},
+    {"name": "rotation_axis", "label": "Rotation axis lies along", "description": "The projections are stretched perpendicular to this array axis.", "type": "enumeration", "default": 1, "options": [{"Array Y (vertical axis)": 0}, {"Array X (HXN Tomviz sources)": 1}]},
+    {"name": "switch_angle", "label": "Stage switch angle (deg)", "description": "Projections at or beyond +- this angle were scanned with the Z stage.", "type": "double", "default": 45.0, "minimum": 1.0, "maximum": 89.0, "precision": 2},
+    {"name": "interpolation", "label": "Interpolation", "type": "enumeration", "default": 1, "options": [{"Linear": 0}, {"Cubic": 1}]}
+  ]
+}
