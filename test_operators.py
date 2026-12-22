@@ -7,8 +7,10 @@ finite data. It does not judge alignment or reconstruction quality.
 """
 import importlib.util
 import json
+import os
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -76,6 +78,46 @@ def run(name, data, context=None, **overrides):
     return next(v for v in result.values() if hasattr(v, 'active_scalars'))
 
 
+def check_gpu_projector():
+    """The CUDA projector must match the sparse-matrix one, with a tilted axis."""
+    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    from gpu_projector import GpuTiltedAxisProjector
+    from recon_tomo_tv_tilted import TiltedAxisProjector
+    rng = np.random.default_rng(0)
+    geometry = ((17, 65), np.arange(-90., 91., 7.), 80, 30.1, -7., 3.)
+    gpu, cpu = GpuTiltedAxisProjector(*geometry), TiltedAxisProjector(*geometry)
+    volume = rng.random(cpu.volume_shape, dtype=np.float32)
+    frames = rng.random((len(cpu.angles), 17, 65), dtype=np.float32)
+    for name, x in (('forward', volume), ('adjoint', frames)):
+        a = getattr(gpu, name)(gpu.xp.asarray(x)).get()
+        assert np.allclose(a, getattr(cpu, name)(x), rtol=1e-4, atol=1e-4 * a.max()), name
+
+
+def check_tester_window():
+    """Run one operator over two values in the tester window, without showing it."""
+    os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+    import operator_tester
+    operator_tester.register_builtins()
+    app = operator_tester.W.QApplication.instance() or operator_tester.W.QApplication([])
+    window = operator_tester.Tester(OPERATORS)
+    window.set_data(tilt_series(), 'test')
+    window.operator_box.setCurrentIndex(
+        window.operator_box.findData(str(OPERATORS / 'ReconstructRESIRE.json')))
+    window.form.set_values(dict(manual_axis=True, rotation_center=31.5))
+    window.partial.setChecked(True)
+    window.ranges[2].setValue(16)
+    window.sweep.setChecked(True)
+    window.sweep_name.setCurrentIndex(window.sweep_name.findData('n_iter'))
+    window.sweep_values.setText('2, 4')
+    window.start()
+    end = time.time() + 120
+    while window.thread is not None and time.time() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    assert [r.status for r in window.runs] == ['done', 'done'], [r.log for r in window.runs]
+    assert all(r.data.active_scalars.shape == (64, 32, 64) for r in window.runs)
+
+
 def main():
     failed = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -132,6 +174,13 @@ def main():
             print('PASS' if stopped else 'FAIL', 'cancel', name, flush=True)
             if not stopped:
                 failed.append('cancel ' + name)
+    for check in (check_gpu_projector, check_tester_window):
+        try:
+            check()
+            print('PASS', check.__name__, flush=True)
+        except Exception:
+            traceback.print_exc(file=sys.stdout)
+            failed.append(check.__name__)
     print('\nFAILED: ' + ', '.join(failed) if failed else '\nALL PASSED')
     return bool(failed)
 

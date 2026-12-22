@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 2,
+  "name": "OpenOperatorTester",
+  "label": "Open in Operator Tester (HXN)",
+  "description": "Opens a separate window with a copy of this data, to try operators and parameter values and compare the results. The data in Tomviz is not changed.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

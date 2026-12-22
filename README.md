@@ -15,6 +15,7 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
+| `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
 | `test_operators.py` | Smoke test on synthetic data |
 | `tomviz_build/` | Windows build scripts and a source patch for Tomviz |
 
@@ -77,6 +78,24 @@ Tomviz does not look in subfolders. To load the originals at the beamline, whose
 environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PATH`
 (separated by `:` on Linux, `;` on Windows) instead of the top folder.
 
+## Trying an operator and its parameters
+
+    cd envs/tomobar
+    pixi run python ../../operator_tester.py
+
+Or, in Tomviz, run **Open in Operator Tester (HXN)** on the loaded data. In the window:
+
+1. Open an EMD, Data Exchange HDF5 or 3D TIFF file and choose the active channel. **Use
+   only part of the data** cuts X, Y or the number of projections for quick tests;
+   `rotation_axis.json` is adjusted to the cut, manual axis values are not.
+2. Choose an operator and change its parameters. Changed ones turn bold.
+3. **Run**, or tick **Try several values of** and list values for one parameter.
+
+Every run stays in the table for comparison, side by side or as a difference. **Use result
+as input** chains operators. Results stay in memory until you remove or save them.
+The operators are read again for every run, but from `local-operators/`: rerun step 2
+above after editing an original.
+
 ## Using them
 
 - **Rotation axis: check it for every dataset.** Compare the -90 and +90 degree frames.
@@ -108,6 +127,7 @@ environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PA
 - **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written
   from the paper, not from the authors' MATLAB code. It uses the same projector and
   `rotation_axis.json` as Tilted TV instead of the paper's Fourier or sub-voxel projector.
+  With an NVIDIA GPU it runs as CUDA kernels (`tomo_recon/gpu_projector.py`).
   It sharpens slowly; compare saved iterations to choose when to stop.
 - **Intermediate results:** in Tilted TV, RESIRE, ReconstructPFITRE and `tomobar_slab2`,
   set **Save every N iterations** and a save folder. Each run writes float32 TIFFs into a

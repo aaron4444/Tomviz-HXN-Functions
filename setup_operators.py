@@ -54,6 +54,7 @@ OPERATORS = {
     'other': {
         'SinogramMetrics': 'tomobar',
         'BrisqueScore': 'pfitre',
+        'OpenOperatorTester': 'tomobar',
     },
 }
 

@@ -11,9 +11,11 @@ guarantees convergence for t <= 1 and uses t = 2 in its experiments.
 A_i is the matched real-space projector of recon_tomo_tv_tilted (linear splatting),
 in place of the paper's Fourier-slice or sub-voxel Radon projector. It handles an
 axis tilted in the detector plane and pixels outside the measured field of view.
+On the GPU the same projector runs as CUDA kernels (gpu_projector), about 10x faster.
 """
 import numpy as np
 
+from gpu_projector import GpuTiltedAxisProjector
 from recon_tomo_tv_tilted import TiltedAxisProjector, detect_gpu
 
 
@@ -37,7 +39,7 @@ def resire(projections, angles, *, n_iter=150, step=2.0, positivity=True,
 
     step            normalized step t; reduced automatically if it would diverge
     support_radius  keep only a cylinder of this fraction of the half width (0 = off)
-    check           called before every projected angle; it may raise to stop
+    check           called during every projection; it may raise to stop
     on_iteration    called as on_iteration(k, volume) after iteration k = 1, 2, ...
     Returns (volume, info); info has the R-factor after each iteration.
     """
@@ -49,8 +51,9 @@ def resire(projections, angles, *, n_iter=150, step=2.0, positivity=True,
     gpu = detect_gpu() if use_gpu == 'auto' else bool(use_gpu)
     if gpu and not detect_gpu():
         raise RuntimeError('GPU requested but CuPy/CUDA is unavailable')
-    A = TiltedAxisProjector(b.shape[1:], angles, output_size, rotation_center,
-                            axis_tilt_deg, axis_reference_row, gpu, check=check)
+    projector = GpuTiltedAxisProjector if gpu else TiltedAxisProjector
+    A = projector(b.shape[1:], angles, output_size, rotation_center,
+                  axis_tilt_deg, axis_reference_row, check=check)
     xp = A.xp
     weight = A.forward(xp.ones(A.volume_shape, dtype=xp.float32)) > 1e-6
     if valid_mask is not None:

@@ -16,6 +16,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | FindRotationAxis | center + axis tilt -> rotation_axis.json |
 | ReconstructTiltedTV | tilted-axis SART/SIRT + TV |
 | ReconstructRESIRE | tilted-axis RESIRE gradient descent (Pham et al., Sci. Rep. 13, 5624, 2023) |
+| OpenOperatorTester | opens `operator_tester.py` with a copy of the data (pass-through) |
 | ReconstructPFITRE | tilted-axis ADMM with the PFITRE CNN (github.com/chonghangzhao/PFITRE); needs its weights, torch, torchvision |
 
 ## Dependencies
