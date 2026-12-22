@@ -65,7 +65,7 @@ def find_rotation_center(stack, angles, slice_index=None, *, angle_unit='degree'
                          coarse_step=1., fine_step=.2, max_recon_angles=90,
                          opposite_tolerance=2., registration_sigma=1.,
                          background=0., nonnegative=True, methods=('opposite','centroid','reprojection','negativity'),
-                         agreement_tol=1.5, return_info=True, verbose=False):
+                         agreement_tol=1.5, return_info=True, verbose=False, check=None):
     """Return center (float), or (center, info). Also accepts a 2-D sinogram (angle,x).
 
     slice_half_width averages adjacent detector rows; slice_index defaults to ny//2.
@@ -78,6 +78,7 @@ def find_rotation_center(stack, angles, slice_index=None, *, angle_unit='degree'
     Nonuniform angles are angular-quadrature weighted. Negative intensity metric
     is used only when nonnegative=True. Consensus uses method families so two FBP
     scores cannot outvote both projection-domain estimators. No formal uncertainty.
+    check(), if given, is called before every trial center; it may raise to stop.
     """
     arr=np.asarray(stack); a=np.asarray(angles,float)
     if arr.ndim not in (2,3) or a.ndim!=1 or len(a)!=len(arr) or len(a)<6:
@@ -113,7 +114,10 @@ def find_rotation_center(stack, angles, slice_index=None, *, angle_unit='degree'
     edge=max(1,n//20)
     if np.mean(np.abs(np.c_[s[:,:edge],s[:,-edge:]]))>.10*np.mean(np.abs(s)):
         warnings.append('Signal near detector boundaries: truncation/background may bias estimates.')
-    def search(name, fun):
+    def search(name, objective):
+        def fun(c):
+            if check is not None: check()
+            return objective(c)
         g=np.unique(np.r_[np.arange(lower,upper,coarse_step),upper]); v=np.array([fun(c) for c in g]); b=_best(g,v)
         if b is None: return
         c0=g[np.nanargmin(v)]; g2=np.arange(max(lower,c0-coarse_step),min(upper,c0+coarse_step)+fine_step*.01,fine_step)

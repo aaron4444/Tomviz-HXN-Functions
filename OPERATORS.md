@@ -1,4 +1,6 @@
-# HXN tomviz nodes (schema v2)
+# Tilted-axis operators (schema v2)
+
+In `alignment/`, `reconstruction/`, `preprocessing/` and `other/`.
 
 Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pipeline` 3.2.2 runtime.
 

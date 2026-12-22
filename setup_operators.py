@@ -1,7 +1,8 @@
 """Make the operators in this repo runnable on this machine.
 
-Copies every operator into local-operators/ (ignored by git) and fills in the
-machine-specific parts of its json:
+Copies the operators from alignment/, reconstruction/ and the other folders into
+local-operators/ (ignored by git; one flat folder, because Tomviz does not look in
+subfolders) and fills in the machine-specific parts of its json:
   - tomviz_pipeline_env: the pixi environment the operator runs in
   - code_dir default: this checkout's tomo_recon folder
   - the PFITRE, NAFNet and SCUNet code folders and the weights folder, if given
@@ -19,21 +20,41 @@ ROOT = Path(__file__).resolve().parent
 
 ENVS = ('tomobar', 'pfitre', 'sam', 'nafnet', 'scunet')
 
-# Operators from the repo's top folder and the pixi env each runs in.
-# None = Tomviz's own Python.
-TOP_LEVEL = {
-    'tomobar_slab2': 'tomobar',
-    'PFITRE_150': 'pfitre',
-    'PFITRE_2d_centers': 'pfitre',
-    'mask_above_threshold': 'pfitre',
-    'transpose': None,
-    'sam3v0': 'sam',
+# Folder -> operators and the pixi env each runs in. None = Tomviz's own Python.
+# Operators not listed here need the beamline's servers or files.
+OPERATORS = {
+    'preprocessing': {
+        'NormalizeProjections': None,
+        'NormalizeFrameSums': 'tomobar',
+        'NAFNetRestore': 'nafnet',
+        'SCUNetDenoise': 'scunet',
+        'transpose': None,
+    },
+    'alignment': {
+        'MLLStageCorrection': None,
+        'AlignCoMCrossCorrelation': 'tomobar',
+        'AlignTomographyStack': 'tomobar',
+        'ResampleSavedTransforms': 'tomobar',
+        'GenfireAngularRefinement': 'tomobar',
+        'FindRotationCenter': 'tomobar',
+        'FindRotationAxis': 'tomobar',
+    },
+    'reconstruction': {
+        'ReconstructTiltedTV': 'tomobar',
+        'ReconstructPFITRE': 'pfitre',
+        'PFITRE_150': 'pfitre',
+        'PFITRE_2d_centers': 'pfitre',
+        'tomobar_slab2': 'tomobar',
+    },
+    'segmentation': {
+        'mask_above_threshold': 'pfitre',
+        'sam3v0': 'sam',
+    },
+    'other': {
+        'SinogramMetrics': 'tomobar',
+        'BrisqueScore': 'pfitre',
+    },
 }
-# hxn_functions run in the tomobar env, except these. None = Tomviz's own Python.
-HXN_EXCEPTIONS = {'ReconstructPFITRE': 'pfitre', 'NormalizeProjections': None}
-
-IMAGE_TOOLS = {'NAFNetRestore': 'nafnet', 'SCUNetDenoise': 'scunet', 'BrisqueScore': 'pfitre',
-               'MLLStageCorrection': None}
 
 # Path written into PFITRE_150.py and PFITRE_2d_centers.py for the beamline machines.
 BEAMLINE_PFITRE = '/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE-main'
@@ -68,12 +89,8 @@ def main():
         defaults['pfitre_dir'] = args.pfitre_dir.absolute()
         code_paths[BEAMLINE_PFITRE] = defaults['pfitre_dir']
 
-    jobs = [(ROOT / (name + '.json'), env) for name, env in TOP_LEVEL.items()]
-    jobs += [(path, HXN_EXCEPTIONS.get(path.stem, 'tomobar'))
-             for path in sorted((ROOT / 'hxn_functions').glob('*.json'))]
-
-    jobs += [(ROOT / 'image_tools' / (name + '.json'), env)
-             for name, env in IMAGE_TOOLS.items()]
+    jobs = [(ROOT / folder / (name + '.json'), env)
+            for folder, operators in OPERATORS.items() for name, env in operators.items()]
 
     args.out.mkdir(parents=True, exist_ok=True)
     for source, env in jobs:
@@ -90,7 +107,7 @@ def main():
         for old, new in code_paths.items():      # weights file first: it contains the folder
             code = code.replace(old, new.as_posix())
         (args.out / (source.stem + '.py')).write_text(code, encoding='utf-8')
-        print('%-26s %s' % (source.stem, env or 'Tomviz Python'))
+        print('%-15s %-26s %s' % (source.parent.name, source.stem, env or 'Tomviz Python'))
 
     for name, path in envs.items():
         if not path.is_dir():

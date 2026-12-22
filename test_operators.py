@@ -43,21 +43,36 @@ def tilt_series(size=64, rows=48, jitter=1.0):
     return data
 
 
-def run(name, data, **overrides):
+class CanceledAfter(ExecutionContext):
+    """Behaves as if the user pressed cancel after a number of checks."""
+    def __init__(self, checks):
+        super().__init__()
+        self.checks = checks
+
+    @property
+    def canceled(self):
+        self.checks -= 1
+        return self.checks < 0
+
+
+def run(name, data, context=None, **overrides):
     spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
     module_spec = importlib.util.spec_from_file_location(name, OPERATORS / (name + '.py'))
     module = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(module)
     values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
     values.update(overrides)
+    cls = next((c for c in vars(module).values()
+                if isinstance(c, type) and hasattr(c, 'transform')), None)
+    node = cls() if cls else module              # v1 operators may be a plain function
+    if cls:
+        node._execution_context = context or ExecutionContext()
     if spec.get('schemaVersion') != 2:
-        module.transform(data, **values)
+        node.transform(data, **values)
         return data
-    cls = next(c for c in vars(module).values()
-               if isinstance(c, type) and hasattr(c, 'transform'))
-    node = cls()
-    node._execution_context = ExecutionContext()
     result = node.transform({spec['inputs'][0]['name']: data}, **values)
+    if result is None:                           # canceled
+        return None
     return next(v for v in result.values() if hasattr(v, 'active_scalars'))
 
 
@@ -96,6 +111,11 @@ def main():
             except Exception:
                 traceback.print_exc(file=sys.stdout)
                 failed.append(name)
+        for name, checks in (('FindRotationCenter', 5), ('FindRotationAxis', 5)):
+            stopped = run(name, tilt_series(), CanceledAfter(checks)) is None
+            print('PASS' if stopped else 'FAIL', 'cancel', name, flush=True)
+            if not stopped:
+                failed.append('cancel ' + name)
     print('\nFAILED: ' + ', '.join(failed) if failed else '\nALL PASSED')
     return bool(failed)
 

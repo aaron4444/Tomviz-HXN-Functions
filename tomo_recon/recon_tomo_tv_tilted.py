@@ -1082,8 +1082,10 @@ class TiltedAxisProjector:
     """
     def __init__(self, detector_shape, angles, output_size=None,
                  rotation_center=None, axis_tilt_deg=0.,
-                 axis_reference_row=None, use_gpu=False):
+                 axis_reference_row=None, use_gpu=False, check=None):
         from scipy.sparse import coo_matrix
+        # check() is called before every angle; it may raise to stop.
+        self.check = check if check is not None else lambda: None
         self.nz, self.nd = map(int, detector_shape)
         self.n = self.nd if output_size is None else int(output_size)
         if min(self.nz, self.nd, self.n) < 1:
@@ -1145,6 +1147,7 @@ class TiltedAxisProjector:
         src = np.arange(x.size)
         self.P, self.PT = [], []
         for theta in np.deg2rad(self.angles):
+            self.check()
             q = uc + np.cos(theta)*x + np.sin(theta)*y
             i = np.floor(q).astype(np.int64); f = q-i
             rows, cols, vals = [], [], []
@@ -1158,10 +1161,12 @@ class TiltedAxisProjector:
             self.P.append(to_backend(P)); self.PT.append(to_backend(P.T))
 
     def forward_one(self, volume, i):
+        self.check()
         ideal = (self.P[i] @ volume.reshape(self.nz,-1).T).T
         return (self.D @ ideal.reshape(-1)).reshape(self.detector_shape)
 
     def back_one(self, projection, i):
+        self.check()
         ideal = (self.DT @ projection.reshape(-1)).reshape(self.nz,self.nu)
         return (self.PT[i] @ ideal.T).T.reshape(self.volume_shape)
 

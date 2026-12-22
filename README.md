@@ -6,10 +6,13 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 
 | Path | What it is |
 |---|---|
-| `*.py` / `*.json` (top folder) | Operators used at HXN; env paths point at the beamline machines |
-| `hxn_functions/` | Newer alignment and reconstruction operators ([list](hxn_functions/README.md)), plus `NormalizeProjections` |
-| `tomo_recon/` | Python modules the `hxn_functions` operators import |
-| `image_tools/` | NAFNet and SCUNet denoising and BRISQUE scoring, for one image or a stack |
+| `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), phase unwrapping, transpose |
+| `alignment/` | Stage correction, projection alignment, rotation center and axis |
+| `reconstruction/` | Tilted TV, ToMoBAR, PFITRE |
+| `segmentation/` | SAM 3, threshold mask |
+| `other/` | BRISQUE and sinogram quality scores, data sources |
+| `tomo_recon/` | Python modules the operators import |
+| `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `test_operators.py` | Smoke test on synthetic data |
@@ -70,13 +73,17 @@ files), an NVIDIA GPU, and Tomviz 3.1.1.
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
 the copies in `local-operators/`.
 
+Tomviz does not look in subfolders. To load the originals at the beamline, whose
+environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PATH`
+(separated by `:` on Linux, `;` on Windows) instead of the top folder.
+
 ## Using them
 
 - **Rotation axis: check it for every dataset.** Compare the -90 and +90 degree frames.
   If one is the other flipped up-down, the axis is along array x; if flipped
   left-right, it is along array y. The HXN `.emd` stacks tested so far have it along x.
-  - The `hxn_functions` operators default to array y. For those stacks, set **Rotation
-    axis lies along** to **Array X** in every one.
+  - Operators with a **Rotation axis lies along** setting default to array y, except MLL
+    Stage Correction. For those stacks, set it to **Array X** in every one.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
 - **ToMoBAR centre.** Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
@@ -98,6 +105,9 @@ the copies in `local-operators/`.
   from the X to the Z stage at +-45 degrees. Run it before alignment. Its interactive
   comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
   versions should fall back to a plain parameter form (not tested).
+- **Cancel** stops Find Rotation Center, Find Rotation Axis, ReconstructPFITRE,
+  `PFITRE_150` and `PFITRE_2d_centers`, usually within about a second. The data stays as
+  it was; partial results are discarded.
 - **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
   choose a method.
 

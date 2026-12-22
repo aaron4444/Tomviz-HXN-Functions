@@ -151,7 +151,7 @@ def load_pfitre_net(pfitre_dir, weights_file, device):
 
 
 def make_net_prox(net, device, norm='self', norm_quantile=0.02, mask_boundary=False,
-                  mask_ratio=0.95, batch_size=4):
+                  mask_ratio=0.95, batch_size=4, check=None):
     """Return prox(volume (rows, n, n) -> same shape) running `net` on every slice.
 
     Per slice this follows the PFITRE repo: rescale to 0-1, copy to three channels,
@@ -174,6 +174,8 @@ def make_net_prox(net, device, norm='self', norm_quantile=0.02, mask_boundary=Fa
         disc = _circular_mask(n, mask_ratio) if mask_boundary else None
         out = np.empty_like(vol)
         for s in range(0, nz, int(batch_size)):
+            if check is not None:
+                check()                             # raises if the user canceled
             sl = vol[s:s + int(batch_size)].copy()
             if disc is not None:
                 sl[:, ~disc] = 0.0
@@ -311,12 +313,14 @@ def pfitre_admm(A, data, valid, prox, *, n_iter=10, rho=25.0, cg_iterations=15,
     return x, z, history
 
 
-def _tv_post(weight):
+def _tv_post(weight, check=None):
     from skimage.restoration import denoise_tv_bregman
 
     def post(vol):
         out = np.empty_like(vol)
         for i in range(vol.shape[0]):
+            if check is not None:
+                check()
             out[i] = denoise_tv_bregman(vol[i], weight=float(weight), eps=0.05)
         return out
     return post
@@ -328,15 +332,30 @@ OUTPUTS = ['x', 'z']
 DEVICES = ['auto', 'cpu', 'gpu']
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class ReconstructPFITRE(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, regularizer=0, pfitre_dir='',
-                  weights_file='', n_iter=10, rho=25.0, cg_iterations=15, cg_tol=1e-5,
-                  normalization=0, norm_quantile=0.02, mask_boundary=False,
-                  mask_ratio=0.95, apply_tv=False, tv_weight=200.0, positivity=True,
-                  output=0, batch_size=4, output_size=0, device=0, axis_file='',
-                  manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
-                  axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
-                  replace_nonfinite=True, code_dir=''):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('ReconstructPFITRE: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, regularizer=0, pfitre_dir='',
+             weights_file='', n_iter=10, rho=25.0, cg_iterations=15, cg_tol=1e-5,
+             normalization=0, norm_quantile=0.02, mask_boundary=False,
+             mask_ratio=0.95, apply_tv=False, tv_weight=200.0, positivity=True,
+             output=0, batch_size=4, output_size=0, device=0, axis_file='',
+             manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
+             axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
+             replace_nonfinite=True, code_dir=''):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
         regularizer = _choice(regularizer, REGULARIZERS)
         norm = _choice(normalization, NORMS)
@@ -381,9 +400,10 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
             net = load_pfitre_net(pfitre_dir, weights_file, tdev)
             prox = make_net_prox(net, tdev, norm=norm, norm_quantile=float(norm_quantile),
                                  mask_boundary=bool(mask_boundary),
-                                 mask_ratio=float(mask_ratio), batch_size=int(batch_size))
+                                 mask_ratio=float(mask_ratio), batch_size=int(batch_size),
+                                 check=self._check)
             print('ReconstructPFITRE: network on %s' % tdev)
-        post = _tv_post(tv_weight) if apply_tv else None
+        post = _tv_post(tv_weight, self._check) if apply_tv else None
 
         use_gpu = {'auto': 'auto', 'cpu': False, 'gpu': True}[dev]
         gpu = rec.detect_gpu() if use_gpu == 'auto' else bool(use_gpu)
@@ -396,7 +416,8 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
                  'masked' if mask is not None else 'no mask', 'GPU' if gpu else 'CPU'),
               flush=True)
 
-        A = rec.TiltedAxisProjector(stack.shape[1:], angles, size, c, t, r, gpu)
+        A = rec.TiltedAxisProjector(stack.shape[1:], angles, size, c, t, r, gpu,
+                                    check=self._check)
         xp = A.xp
         data = xp.asarray(stack)
         valid = A.forward(xp.ones(A.volume_shape, dtype=xp.float32)) > 1e-6

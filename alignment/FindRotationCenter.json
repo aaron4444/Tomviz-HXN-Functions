@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
-  "name": "FindRotationAxis",
-  "label": "Find Rotation Axis: center + tilt (HXN)",
-  "description": "Calibrate rotation center and detector-plane axis tilt from several detector rows (robust line fit) plus full-image opposite-angle refinement. Run on the aligned stack; data unchanged. Optionally saves rotation_axis.json for the reconstruction node.",
+  "name": "FindRotationCenter",
+  "label": "Find Rotation Center, one slice (HXN)",
+  "description": "Estimate the rotation center of one detector slice using opposite-angle symmetry, centroid and held-out FBP scores with cross-family consensus. Prints results; data unchanged. Run on the aligned stack.",
+  "supportsCancel": true,
   "inputs": [
     {
       "name": "volume",
@@ -32,18 +33,12 @@
       ]
     },
     {
-      "name": "n_calibration_slices",
-      "label": "Calibration rows",
+      "name": "slice_index",
+      "label": "Detector row (-1 = middle)",
       "type": "int",
-      "default": 10,
-      "minimum": 3,
-      "maximum": 200
-    },
-    {
-      "name": "calibration_rows",
-      "label": "Explicit rows (blank = automatic)",
-      "type": "string",
-      "default": ""
+      "default": -1,
+      "minimum": -1,
+      "maximum": 100000
     },
     {
       "name": "slice_half_width",
@@ -107,49 +102,16 @@
       "precision": 2
     },
     {
-      "name": "fit_tolerance",
-      "label": "Axis fit tolerance (px)",
-      "type": "double",
-      "default": 1.5,
-      "minimum": 0.05,
-      "maximum": 100.0,
-      "precision": 2
+      "name": "background",
+      "label": "Background (number or 'edge')",
+      "type": "string",
+      "default": "0"
     },
     {
-      "name": "axis_reference_row",
-      "label": "Reference row (-1 = middle)",
-      "type": "double",
-      "default": -1.0,
-      "minimum": -1.0,
-      "maximum": 100000.0,
-      "precision": 1
-    },
-    {
-      "name": "opposite_axis_refinement",
-      "label": "Opposite-image refinement",
+      "name": "nonnegative",
+      "label": "Signal is nonnegative",
       "type": "bool",
       "default": true
-    },
-    {
-      "name": "allow_provisional",
-      "label": "Continue if calibration is provisional",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "name": "transforms_file",
-      "label": "Alignment transforms .npy for FOV mask (optional)",
-      "type": "file",
-      "default": ""
-    },
-    {
-      "name": "mask_margin",
-      "label": "Mask margin (px)",
-      "type": "double",
-      "default": 2.0,
-      "minimum": 0.0,
-      "maximum": 100.0,
-      "precision": 1
     },
     {
       "name": "replace_nonfinite",
@@ -164,9 +126,9 @@
       "default": ""
     },
     {
-      "name": "output_dir",
-      "label": "Save calibration to folder (optional)",
-      "type": "directory",
+      "name": "diagnostics_png",
+      "label": "Save diagnostics PNG (optional)",
+      "type": "save_file",
       "default": ""
     }
   ]

@@ -114,12 +114,27 @@ def _mask_from_file(path, shape, margin):
 
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class FindRotationCenter(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, slice_index=-1, slice_half_width=2,
-                  center_guess=-1.0, search_radius=25.0, coarse_step=1.0,
-                  fine_step=0.2, max_recon_angles=60, agreement_tol=1.5,
-                  background='0', nonnegative=True, replace_nonfinite=True,
-                  code_dir='', diagnostics_png=''):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('FindRotationCenter: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, slice_index=-1, slice_half_width=2,
+             center_guess=-1.0, search_radius=25.0, coarse_step=1.0,
+             fine_step=0.2, max_recon_angles=60, agreement_tol=1.5,
+             background='0', nonnegative=True, replace_nonfinite=True,
+             code_dir='', diagnostics_png=''):
         frc = _load(code_dir, 'find_rotation_center')
         key, ds = _first_input(inputs)
         stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
@@ -131,7 +146,8 @@ class FindRotationCenter(tomviz.nodes.TransformNode):
             search_radius=float(search_radius), coarse_step=float(coarse_step),
             fine_step=float(fine_step), max_recon_angles=int(max_recon_angles),
             background=bg, nonnegative=bool(nonnegative),
-            agreement_tol=float(agreement_tol), return_info=True, verbose=False)
+            agreement_tol=float(agreement_tol), return_info=True, verbose=False,
+            check=self._check)
         print('FindRotationCenter: slice %s -> center %.3f (detector middle %.3f)'
               % (info['slice_index'], center, info['reference_center']))
         for name, e in info['estimates'].items():

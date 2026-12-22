@@ -3,6 +3,7 @@
   "name": "ReconstructPFITRE",
   "label": "Reconstruct PFITRE (ADMM + CNN), tilted axis (HXN)",
   "description": "Tilted-axis ADMM reconstruction that uses the PFITRE CNN (Zhao et al., npj Comput Mater 2025) as the regularizer instead of TV. Same geometry inputs as the TV node. Aligned tilt series in, Volume out.",
+  "supportsCancel": true,
   "inputs": [
     {
       "name": "volume",

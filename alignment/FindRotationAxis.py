@@ -115,14 +115,29 @@ def _mask_from_file(path, shape, margin):
 
 
 
+class Canceled(Exception):
+    """Raised inside the calculation when the user cancels."""
+
+
 class FindRotationAxis(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, n_calibration_slices=10, calibration_rows='',
-                  slice_half_width=2, center_guess=-1.0, search_radius=25.0,
-                  coarse_step=1.0, fine_step=0.2, max_recon_angles=60,
-                  agreement_tol=1.5, fit_tolerance=1.5, axis_reference_row=-1.0,
-                  opposite_axis_refinement=True, allow_provisional=True,
-                  transforms_file='', mask_margin=2.0, replace_nonfinite=True,
-                  code_dir='', output_dir=''):
+    def transform(self, inputs, **parameters):
+        try:
+            return self._run(inputs, **parameters)
+        except Canceled:
+            print('FindRotationAxis: canceled')
+            return None
+
+    def _check(self):
+        if self.canceled:
+            raise Canceled
+
+    def _run(self, inputs, rotation_axis=0, n_calibration_slices=10, calibration_rows='',
+             slice_half_width=2, center_guess=-1.0, search_radius=25.0,
+             coarse_step=1.0, fine_step=0.2, max_recon_angles=60,
+             agreement_tol=1.5, fit_tolerance=1.5, axis_reference_row=-1.0,
+             opposite_axis_refinement=True, allow_provisional=True,
+             transforms_file='', mask_margin=2.0, replace_nonfinite=True,
+             code_dir='', output_dir=''):
         wf = _load(code_dir, 'tomography_workflow')
         key, ds = _first_input(inputs)
         stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
@@ -137,10 +152,11 @@ class FindRotationAxis(tomviz.nodes.TransformNode):
             stack, angles, rows=rows, n_slices=int(n_calibration_slices),
             slice_half_width=int(slice_half_width), center_options=opts,
             axis_reference_row=ref, fit_tolerance=float(fit_tolerance),
-            allow_provisional=True, verbose=True)
+            allow_provisional=True, verbose=True, check=self._check)
         if opposite_axis_refinement:
             mask = _mask_from_file(transforms_file, stack.shape, float(mask_margin))
-            r = wf.refine_axis_opposite_images(stack, angles, axis, mask)
+            r = wf.refine_axis_opposite_images(stack, angles, axis, mask,
+                                               check=self._check)
             axis['opposite_image_refinement'] = r
             if r['accepted']:
                 axis['row_fit_center'] = axis['rotation_center']
