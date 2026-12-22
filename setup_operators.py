@@ -32,7 +32,8 @@ TOP_LEVEL = {
 # hxn_functions run in the tomobar env, except these. None = Tomviz's own Python.
 HXN_EXCEPTIONS = {'ReconstructPFITRE': 'pfitre', 'NormalizeProjections': None}
 
-IMAGE_TOOLS = {'NAFNetRestore': 'nafnet', 'SCUNetDenoise': 'scunet', 'BrisqueScore': 'pfitre'}
+IMAGE_TOOLS = {'NAFNetRestore': 'nafnet', 'SCUNetDenoise': 'scunet', 'BrisqueScore': 'pfitre',
+               'MLLStageCorrection': None}
 
 # Path written into PFITRE_150.py and PFITRE_2d_centers.py for the beamline machines.
 BEAMLINE_PFITRE = '/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE-main'

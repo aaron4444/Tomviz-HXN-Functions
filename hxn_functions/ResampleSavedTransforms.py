@@ -4,6 +4,7 @@ Companion to AlignTomographyStack (its "Save transforms" file). No registration
 is performed. Run it on the original, unaligned data, not on an aligned stack.
 Tomviz stores the tilt series as (x, y, tilt); the alignment code uses (tilt, y, x).
 """
+import importlib
 import os
 import sys
 
@@ -88,8 +89,9 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
     def transform(self, inputs, rotation_axis=0, transforms_file='', interpolation=2,
                   clip_nonnegative=True, normalize_sum=False,
                   normalization_target='mean', replace_nonfinite=True,
-                  threads=2, code_dir=''):
+                  threads=2, code_dir='', align_all_channels=True):
         atn = _load_module(code_dir)
+        channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, INTERPS)
         if not transforms_file or not os.path.isfile(transforms_file):
             raise ValueError('Transforms file not found: %r' % (transforms_file,))
@@ -106,9 +108,14 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
                              % (transforms.shape, len(stack), len(stack)))
         aligned, info = atn.resample_aligned_stack(
             stack, transforms, interpolation=interpolation,
-            clip_nonnegative=bool(clip_nonnegative),
+            clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative),
             normalize_sum=bool(normalize_sum),
             normalization_target=normalization_target, return_info=True)
         print('ResampleSavedTransforms: applied %s with %s interpolation'
               % (os.path.basename(transforms_file), interpolation))
-        return {'volume': _replace_active(ds, _from_stack(aligned, rotation_axis))}
+        out = _replace_active(ds, _from_stack(aligned, rotation_axis))
+        if align_all_channels:
+            channels.align_other_channels(out, ds, transforms, atn.resample_aligned_stack,
+                                          _view, _from_stack, rotation_axis,
+                                          interpolation, clip_nonnegative)
+        return {'volume': out}

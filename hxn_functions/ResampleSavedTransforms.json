@@ -55,10 +55,18 @@
       ]
     },
     {
+      "name": "align_all_channels",
+      "label": "Apply to all channels",
+      "description": "Measure the alignment on the active channel and apply the same transforms to every other channel.",
+      "type": "bool",
+      "default": true
+    },
+    {
       "name": "clip_nonnegative",
       "label": "Clip negative overshoot to 0",
       "type": "bool",
-      "default": true
+      "default": true,
+      "description": "Removes small negative values created by interpolation. Skipped for a channel that already has negative values, such as phase."
     },
     {
       "name": "normalize_sum",

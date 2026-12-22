@@ -21,6 +21,10 @@ from tomviz_pipeline.dataset import Dataset
 install_script_module_aliases()
 OPERATORS = Path(__file__).resolve().parent / 'local-operators'
 
+# Operators that must move every channel the same way.
+ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSavedTransforms',
+                'GenfireAngularRefinement', 'MLLStageCorrection')
+
 
 def tilt_series(size=64, rows=48, jitter=1.0):
     """(x, y, tilt) projections of a few blobs, with random frame shifts."""
@@ -32,8 +36,9 @@ def tilt_series(size=64, rows=48, jitter=1.0):
     rng = np.random.default_rng(0)
     frames = [shift(rotate(volume, a, axes=(1, 2), reshape=False, order=1).sum(1),
                     rng.normal(0, jitter, 2), order=1) for a in angles]
-    data = Dataset({'intensity': np.asfortranarray(np.stack(frames).transpose(2, 1, 0))},
-                   'intensity')
+    series = np.asfortranarray(np.stack(frames).transpose(2, 1, 0))
+    # 'copy' must stay identical to the active channel through every alignment.
+    data = Dataset({'intensity': series, 'copy': series.copy(order='F')}, 'intensity')
     data.tilt_angles = angles
     return data
 
@@ -72,6 +77,7 @@ def main():
             ('FindRotationAxis', dict(output_dir=tmp)),
             ('GenfireAngularRefinement', dict(axis_file=axis)),
             ('ReconstructTiltedTV', dict(axis_file=axis)),
+            ('MLLStageCorrection', dict(angle_shift=0.5, scale_z=1.05)),
             ('transpose', dict(axes='[1,0,2]')),
             ('tomobar_slab2', dict(slice_index=24)),
         ]
@@ -81,7 +87,10 @@ def main():
                 data = tilt_series()
                 if name == 'tomobar_slab2':  # wants the rotation axis along array x
                     data = run('transpose', data, axes='[1,0,2]')
-                out = run(name, data, **overrides).active_scalars
+                result = run(name, data, **overrides)
+                out = result.active_scalars
+                if name in ALL_CHANNELS:
+                    assert np.allclose(result.scalars('copy'), out), 'channels differ'
                 assert np.isfinite(out).all(), 'output has nonfinite values'
                 print('PASS', name, out.shape)
             except Exception:

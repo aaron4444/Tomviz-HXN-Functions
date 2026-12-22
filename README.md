@@ -90,6 +90,14 @@ the copies in `local-operators/`.
   gave clean results there. `PFITRE_150` always reconstructs slice 108.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
+- **All channels:** the alignment operators measure the shift on the active channel and
+  apply it to every channel. Turn off "Apply to all channels" to change only the active one.
+- **Mean-subtracted phase** sums to about zero, so center-of-mass alignment and frame-sum
+  normalization cannot use it. Run Normalize Projections first.
+- **MLL Stage Scale and Angle Correction** matches projection sizes where the scan changes
+  from the X to the Z stage at +-45 degrees. Run it before alignment. Its interactive
+  comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
+  versions should fall back to a plain parameter form (not tested).
 - **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
   choose a method.
 

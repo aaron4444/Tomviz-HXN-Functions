@@ -9,6 +9,7 @@ center of mass must follow c + A cos(theta) + B sin(theta); each frame is moved
 onto that robust fit. Original intensities are resampled once. Angles unchanged.
 Truncated objects or strong self-absorption bias the center of mass.
 """
+import importlib
 import json
 import os
 import sys
@@ -186,13 +187,15 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
                   max_vertical_shift=20.0, vertical_iterations=4,
                   background='0', interpolation=2, clip_nonnegative=True,
                   replace_nonfinite=True, threads=2, code_dir='',
-                  save_transforms=''):
+                  save_transforms='', align_all_channels=True):
         atn = _load(code_dir, 'align_tomography_normalized')
+        channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, ['linear', 'cubic', 'spline5'])
         if atn.cv2 is not None:
             atn.cv2.setNumThreads(int(threads))
         key, ds = _first_input(inputs)
         stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
+        channels.require_positive_frames(stack, 'Align CoM / Cross-Correlation')
         n = len(stack)
         dy = vertical_shifts(stack, float(max_vertical_shift), int(vertical_iterations)) \
             if align_vertical else np.zeros(n)
@@ -207,10 +210,16 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
         M[:, 0, 2] = -dx            # output -> input: out(x) = in(x - shift)
         M[:, 1, 2] = -dy
         aligned = atn.resample_aligned_stack(stack, M, interpolation=interpolation,
-                                             clip_nonnegative=bool(clip_nonnegative))
+                                             clip_nonnegative=channels.clip_is_safe(
+                                                 stack, clip_nonnegative))
         if save_transforms:
             path = str(save_transforms)
             path = path if path.lower().endswith('.npy') else path + '.npy'
             np.save(path, M)
             print('  saved transforms (output -> input, x/y):', path)
-        return {'volume': _replace_active(ds, _from_stack(aligned, rotation_axis))}
+        out = _replace_active(ds, _from_stack(aligned, rotation_axis))
+        if align_all_channels:
+            channels.align_other_channels(out, ds, M, atn.resample_aligned_stack,
+                                          _view, _from_stack, rotation_axis,
+                                          interpolation, clip_nonnegative)
+        return {'volume': out}

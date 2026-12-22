@@ -1,0 +1,962 @@
+diff --git a/tests/cxx/CMakeLists.txt b/tests/cxx/CMakeLists.txt
+index e7b2efd4..b9266959 100644
+--- a/tests/cxx/CMakeLists.txt
++++ b/tests/cxx/CMakeLists.txt
+@@ -59,6 +59,7 @@ add_cxx_test(ExternalEnvPersistence)
+ add_cxx_test(PythonEnvironmentCheck)
+ add_cxx_test(AutoExecute)
+ add_cxx_test(NodeDefinition)
++add_cxx_test(StageScalingWidget)
+ add_cxx_test(TiltSeriesSinogram)
+ add_cxx_test(LabelSelection)
+ add_cxx_test(LabelMapSurface)
+diff --git a/tests/cxx/StageScalingWidgetTest.cxx b/tests/cxx/StageScalingWidgetTest.cxx
+new file mode 100644
+index 00000000..d46d924c
+--- /dev/null
++++ b/tests/cxx/StageScalingWidgetTest.cxx
+@@ -0,0 +1,157 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#include <gtest/gtest.h>
++
++#include "PythonUtilities.h"
++#include "StageScalingWidget.h"
++#include "pipeline/PortData.h"
++#include "pipeline/PortType.h"
++#include "pipeline/data/VolumeData.h"
++
++#include <vtkImageData.h>
++#include <vtkNew.h>
++#include <vtkSmartPointer.h>
++
++#include <QComboBox>
++#include <QDoubleSpinBox>
++#include <QLabel>
++#include <QPushButton>
++#include <QSlider>
++#include <QTest>
++
++#include "TomvizTest.h"
++
++using tomviz::StageScalingWidget;
++using tomviz::pipeline::PortData;
++using tomviz::pipeline::PortType;
++using tomviz::pipeline::VolumeData;
++
++namespace {
++
++// The application starts Python before any widget exists; a widget's worker
++// thread must not be the first to do it.
++void ensureAppAndPython()
++{
++  tomviz_test::ensureQApp();
++  static bool started = (tomviz::Python::initialize(), true);
++  Q_UNUSED(started)
++}
++
++QMap<QString, PortData> makeInputs()
++{
++  vtkNew<vtkImageData> image;
++  image->SetDimensions(6, 5, 4);
++  image->AllocateScalars(VTK_FLOAT, 1);
++  auto* p = static_cast<float*>(image->GetScalarPointer());
++  std::fill(p, p + 6 * 5 * 4, 1.0f);
++  QMap<QString, PortData> inputs;
++  inputs["volume"] =
++    PortData(std::make_shared<VolumeData>(
++               vtkSmartPointer<vtkImageData>(image.GetPointer())),
++             PortType::Volume);
++  return inputs;
++}
++
++// Stands in for the operator: lowest combined mismatch at scale_z = 1.05.
++const char* SCRIPT = R"(
++import numpy as np
++
++def test_stage_scaling(dataset, sweep, start, stop, steps, angle_shift,
++                       scale_x, scale_z, rotation_axis, switch_angle):
++    assert dataset.active_scalars.shape == (6, 5, 4)
++    values = np.linspace(start, stop, steps)
++    child = dataset.create_child_dataset()
++    child.active_scalars = np.asfortranarray(
++        np.random.rand(12, 5, steps).astype(np.float32))
++    return dict(values=values.tolist(), labels=['-45 / -44', '44 / 45'],
++                mse=[((values - 1.04)**2).tolist(), ((values - 1.06)**2).tolist()],
++                best=float(values[np.argmin((values - 1.05)**2)]),
++                difference=child, checkerboard=child)
++
++def estimate_stage_scaling(dataset, scale_x, angle_shift, rotation_axis,
++                           switch_angle):
++    return dict(angle_shift=0.25, scale_z=1.0375, note='from test')
++)";
++
++void waitUntilIdle(QPushButton* button)
++{
++  ASSERT_TRUE(QTest::qWaitFor([&]() { return button->isEnabled(); }, 20000));
++}
++
++} // namespace
++
++TEST(StageScalingWidgetTest, ValuesRoundTrip)
++{
++  ensureAppAndPython();
++  StageScalingWidget widget(makeInputs());
++  QMap<QString, QVariant> in = {
++    { "angle_shift", -0.8 }, { "scale_x", 1.01 },    { "scale_z", 1.04 },
++    { "switch_angle", 50.0 }, { "rotation_axis", 0 }, { "interpolation", 0 }
++  };
++  widget.setValues(in);
++  QMap<QString, QVariant> out;
++  widget.getValues(out);
++  EXPECT_EQ(out.keys(), in.keys());
++  for (auto& key : in.keys()) {
++    EXPECT_NEAR(out[key].toDouble(), in[key].toDouble(), 1e-9)
++      << key.toStdString();
++  }
++}
++
++TEST(StageScalingWidgetTest, SweepSelectsBestAndSliderSetsValue)
++{
++  ensureAppAndPython();
++  StageScalingWidget widget(makeInputs());
++  widget.setScript(SCRIPT);
++  auto* parameter = widget.findChild<QComboBox*>("sweepParameter");
++  auto* scaleZ = widget.findChild<QDoubleSpinBox*>("scale_z");
++  auto* slider = widget.findChild<QSlider*>("sweepSlider");
++  auto* button = widget.findChild<QPushButton*>("sweepButton");
++  parameter->setCurrentIndex(parameter->findData("scale_z"));
++  EXPECT_FALSE(slider->isEnabled());
++
++  button->click();
++  EXPECT_FALSE(button->isEnabled());
++  waitUntilIdle(button);
++  ASSERT_TRUE(slider->isEnabled())
++    << widget.findChild<QLabel*>("status")->text().toStdString();
++  EXPECT_NEAR(scaleZ->value(), 1.05, 1e-6);
++  EXPECT_EQ(slider->value(), 30);
++
++  slider->setValue(20);
++  EXPECT_NEAR(scaleZ->value(), 1.0, 1e-6);
++
++  // Changing another parameter makes the curves out of date.
++  widget.findChild<QDoubleSpinBox*>("angle_shift")->setValue(0.5);
++  EXPECT_FALSE(slider->isEnabled());
++}
++
++TEST(StageScalingWidgetTest, EstimateKeepsExactValues)
++{
++  ensureAppAndPython();
++  StageScalingWidget widget(makeInputs());
++  widget.setScript(SCRIPT);
++  auto* button = widget.findChild<QPushButton*>("estimateButton");
++  button->click();
++  waitUntilIdle(button);
++  EXPECT_NEAR(widget.findChild<QDoubleSpinBox*>("angle_shift")->value(), 0.25,
++              1e-9);
++  EXPECT_NEAR(widget.findChild<QDoubleSpinBox*>("scale_z")->value(), 1.0375,
++              1e-9);
++  EXPECT_TRUE(
++    widget.findChild<QLabel*>("status")->text().contains("from test"));
++}
++
++TEST(StageScalingWidgetTest, ScriptErrorIsReported)
++{
++  ensureAppAndPython();
++  StageScalingWidget widget(makeInputs());
++  widget.setScript("def test_stage_scaling(**k):\n"
++                   "    raise ValueError('never crosses 45')\n");
++  auto* button = widget.findChild<QPushButton*>("sweepButton");
++  button->click();
++  waitUntilIdle(button);
++  EXPECT_TRUE(
++    widget.findChild<QLabel*>("status")->text().contains("never crosses 45"));
++}
+diff --git a/tomviz/Behaviors.cxx b/tomviz/Behaviors.cxx
+index fbc59bc5..4187750f 100644
+--- a/tomviz/Behaviors.cxx
++++ b/tomviz/Behaviors.cxx
+@@ -14,6 +14,7 @@
+ #include "LabelSelectionWidget.h"
+ #include "ThresholdRangeWidget.h"
+ #include "ShiftRotationCenterWidget.h"
++#include "StageScalingWidget.h"
+ #include "RotateAlignWidget.h"
+ #include "CustomNodeWidgetRegistry.h"
+ #include "ClippingRangeBehavior.h"
+@@ -129,6 +130,8 @@ void Behaviors::registerCustomOperatorUIs()
+     "RotationAlignWidget", /*needsData=*/true);
+   registerCustomNodeWidget<ShiftRotationCenterWidget>(
+     "ShiftRotationCenterWidget", /*needsData=*/true);
++  registerCustomNodeWidget<StageScalingWidget>(
++    "StageScalingWidget", /*needsData=*/true);
+   registerCustomNodeWidget<ManualManipulationWidget>(
+     "ManualManipulationWidget", /*needsData=*/true);
+   registerCustomNodeWidget<SelectCylinderWidget>(
+diff --git a/tomviz/CMakeLists.txt b/tomviz/CMakeLists.txt
+index ed9b2263..afbe7c1b 100644
+--- a/tomviz/CMakeLists.txt
++++ b/tomviz/CMakeLists.txt
+@@ -100,6 +100,8 @@ set(SOURCES
+   FxiFormat.h
+   ShiftRotationCenterWidget.cxx
+   ShiftRotationCenterWidget.h
++  StageScalingWidget.cxx
++  StageScalingWidget.h
+   GenericHDF5Format.cxx
+   GenericHDF5Format.h
+   GradientOpacityWidget.h
+diff --git a/tomviz/StageScalingWidget.cxx b/tomviz/StageScalingWidget.cxx
+new file mode 100644
+index 00000000..1f07e91c
+--- /dev/null
++++ b/tomviz/StageScalingWidget.cxx
+@@ -0,0 +1,700 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#include "StageScalingWidget.h"
++
++#include "PythonUtilities.h"
++#include "QVTKGLWidget.h"
++#include "pipeline/data/VolumeData.h"
++
++// Qt defines 'slots' as a macro which conflicts with Python's object.h.
++#pragma push_macro("slots")
++#undef slots
++#include <pybind11/embed.h>
++#include <pybind11/pybind11.h>
++#include <pybind11/stl.h>
++
++#include "pybind11/PybindVTKTypeCaster.h"
++#pragma pop_macro("slots")
++
++#include <vtkAxis.h>
++#include <vtkCamera.h>
++#include <vtkChartLegend.h>
++#include <vtkChartXY.h>
++#include <vtkContextScene.h>
++#include <vtkContextView.h>
++#include <vtkFloatArray.h>
++#include <vtkImageData.h>
++#include <vtkImageProperty.h>
++#include <vtkImageSlice.h>
++#include <vtkImageSliceMapper.h>
++#include <vtkInteractorStyleImage.h>
++#include <vtkNew.h>
++#include <vtkPlot.h>
++#include <vtkRenderWindow.h>
++#include <vtkRenderWindowInteractor.h>
++#include <vtkRenderer.h>
++#include <vtkSmartPointer.h>
++#include <vtkTable.h>
++
++#include <QComboBox>
++#include <QDoubleSpinBox>
++#include <QFormLayout>
++#include <QFutureWatcher>
++#include <QGroupBox>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QMessageBox>
++#include <QPointer>
++#include <QProgressBar>
++#include <QPushButton>
++#include <QSignalBlocker>
++#include <QSlider>
++#include <QSpinBox>
++#include <QVBoxLayout>
++#include <QtConcurrent>
++
++#include <algorithm>
++#include <cmath>
++#include <functional>
++
++PYBIND11_VTK_TYPECASTER(vtkImageData)
++
++namespace py = pybind11;
++
++namespace tomviz {
++
++namespace {
++
++/// Everything one background run needs, copied on the GUI thread, and what it
++/// returns. The worker never touches the widget.
++struct Settings
++{
++  std::string script;
++  vtkSmartPointer<vtkImageData> image;
++  std::string sweep;
++  double start, stop;
++  int steps;
++  double angleShift, scaleX, scaleZ, switchAngle;
++  int rotationAxis;
++};
++
++struct Result
++{
++  QString error;
++  // Sweep
++  QList<double> values;
++  QList<QList<double>> curves;
++  QStringList labels;
++  double best = 0;
++  vtkSmartPointer<vtkImageData> difference;
++  vtkSmartPointer<vtkImageData> checkerboard;
++  // Estimate
++  bool isEstimate = false;
++  double angleShift = 0;
++  double scaleZ = 1;
++  QString note;
++};
++
++vtkSmartPointer<vtkImageData> toImage(py::module_& boundary, py::object data)
++{
++  py::object object = boundary.attr("payload_to_vtk")(data);
++  auto* image = object.is_none()
++                  ? nullptr
++                  : dynamic_cast<vtkImageData*>(
++                      vtkPythonUtil::GetPointerFromObject(object.ptr(),
++                                                          "vtkImageData"));
++  if (!image) {
++    PyErr_Clear();
++    throw std::runtime_error("The operator returned no comparison image");
++  }
++  return image;
++}
++
++Result runScript(const Settings& s, bool estimate)
++{
++  Result out;
++  out.isEstimate = estimate;
++  try {
++    Python python;
++    auto boundary = py::module_::import("tomviz._boundary");
++    py::object dataset = boundary.attr("wrap_vtk_image")(
++      py::cast(s.image.Get(), py::return_value_policy::reference),
++      /*legacy=*/true);
++    py::object module =
++      py::module_::import("types").attr("ModuleType")("stage_scaling_module");
++    py::exec(py::str(s.script), module.attr("__dict__"));
++
++    const char* name =
++      estimate ? "estimate_stage_scaling" : "test_stage_scaling";
++    if (!py::hasattr(module, name)) {
++      out.error = QString("The operator script has no %1()").arg(name);
++      return out;
++    }
++    py::dict kwargs;
++    kwargs["dataset"] = dataset;
++    kwargs["angle_shift"] = s.angleShift;
++    kwargs["scale_x"] = s.scaleX;
++    kwargs["rotation_axis"] = s.rotationAxis;
++    kwargs["switch_angle"] = s.switchAngle;
++    if (!estimate) {
++      kwargs["scale_z"] = s.scaleZ;
++      kwargs["sweep"] = s.sweep;
++      kwargs["start"] = s.start;
++      kwargs["stop"] = s.stop;
++      kwargs["steps"] = s.steps;
++    }
++    py::dict result = module.attr(name)(**kwargs);
++
++    if (estimate) {
++      out.angleShift = result["angle_shift"].cast<double>();
++      out.scaleZ = result["scale_z"].cast<double>();
++      out.note = QString::fromStdString(result["note"].cast<std::string>());
++      return out;
++    }
++    for (double v : result["values"].cast<std::vector<double>>()) {
++      out.values.append(v);
++    }
++    for (auto& curve :
++         result["mse"].cast<std::vector<std::vector<double>>>()) {
++      out.curves.append(QList<double>(curve.begin(), curve.end()));
++    }
++    for (auto& label : result["labels"].cast<std::vector<std::string>>()) {
++      out.labels.append(QString::fromStdString(label));
++    }
++    out.best = result["best"].cast<double>();
++    out.difference = toImage(boundary, result["difference"]);
++    out.checkerboard = toImage(boundary, result["checkerboard"]);
++  } catch (const std::exception& e) {
++    out.error = QString::fromUtf8(e.what());
++  }
++  return out;
++}
++
++} // namespace
++
++class StageScalingWidget::Internal : public QObject
++{
++public:
++  StageScalingWidget* parent;
++  vtkSmartPointer<vtkImageData> image;
++  Result sweep;
++  QString sweptParameter;
++  std::function<QString()> script;
++
++  QDoubleSpinBox* angleShift;
++  QDoubleSpinBox* scaleX;
++  QDoubleSpinBox* scaleZ;
++  QDoubleSpinBox* switchAngle;
++  QComboBox* rotationAxis;
++  QComboBox* interpolation;
++  QComboBox* sweepParameter;
++  QDoubleSpinBox* start;
++  QDoubleSpinBox* stop;
++  QSpinBox* steps;
++  QPushButton* sweepButton;
++  QPushButton* estimateButton;
++  QProgressBar* busy;
++  QLabel* status;
++  QComboBox* view;
++  QSlider* slider;
++  QLabel* sliderLabel;
++  QVTKGLWidget* imageView;
++  QVTKGLWidget* plotView;
++
++  vtkNew<vtkRenderer> renderer;
++  vtkNew<vtkImageSlice> slice;
++  vtkNew<vtkImageSliceMapper> mapper;
++  vtkNew<vtkContextView> chartView;
++  vtkNew<vtkChartXY> chart;
++  QFutureWatcher<Result> watcher;
++
++  Internal(vtkSmartPointer<vtkImageData> img, StageScalingWidget* p)
++    : parent(p), image(img)
++  {
++    build();
++    connectSignals();
++    applySweepDefaults();
++    updateState();
++  }
++
++  ~Internal() override
++  {
++    // The worker holds its own copies, but it runs Python from this library.
++    watcher.disconnect();
++    watcher.waitForFinished();
++  }
++
++  QDoubleSpinBox* number(const char* name, double low, double high,
++                         int decimals, double step, double value)
++  {
++    auto* box = new QDoubleSpinBox(parent);
++    box->setObjectName(name);
++    box->setRange(low, high);
++    box->setDecimals(decimals);
++    box->setSingleStep(step);
++    box->setValue(value);
++    return box;
++  }
++
++  void build()
++  {
++    // Left: the comparison at the selected value
++    imageView = new QVTKGLWidget(parent);
++    imageView->setMinimumSize(220, 220);
++    imageView->renderWindow()->AddRenderer(renderer);
++    vtkNew<vtkInteractorStyleImage> style;
++    style->SetInteractionModeToImage2D();
++    imageView->interactor()->SetInteractorStyle(style);
++    renderer->SetBackground(1, 1, 1);
++    mapper->SetOrientationToZ();
++    slice->SetMapper(mapper);
++    slice->GetProperty()->SetInterpolationTypeToNearest();
++
++    view = new QComboBox(parent);
++    view->setObjectName("comparisonView");
++    view->addItems({ "Checkerboard of both projections", "Difference" });
++    slider = new QSlider(Qt::Horizontal, parent);
++    slider->setObjectName("sweepSlider");
++    sliderLabel = new QLabel(parent);
++    sliderLabel->setObjectName("sweepLabel");
++    sliderLabel->setWordWrap(true);
++
++    auto* left = new QVBoxLayout;
++    left->addWidget(view);
++    left->addWidget(imageView, 1);
++    left->addWidget(slider);
++    left->addWidget(sliderLabel);
++
++    // Right: parameters, sweep, plot
++    auto* parameters = new QGroupBox("Correction to apply", parent);
++    angleShift = number("angle_shift", -30, 30, 4, 0.1, 0);
++    scaleX = number("scale_x", 0.2, 5, 4, 0.005, 1);
++    scaleZ = number("scale_z", 0.2, 5, 4, 0.005, 1);
++    switchAngle = number("switch_angle", 1, 89, 2, 1, 45);
++    rotationAxis = new QComboBox(parent);
++    rotationAxis->setObjectName("rotation_axis");
++    rotationAxis->addItem("Array X (HXN Tomviz sources)", 1);
++    rotationAxis->addItem("Array Y (vertical axis)", 0);
++    interpolation = new QComboBox(parent);
++    interpolation->setObjectName("interpolation");
++    interpolation->addItem("Cubic", 1);
++    interpolation->addItem("Linear", 0);
++    auto* form = new QFormLayout(parameters);
++    form->addRow("Angle shift (deg)", angleShift);
++    form->addRow("X stage scale", scaleX);
++    form->addRow("Z stage scale", scaleZ);
++    form->addRow("Stage switch angle (deg)", switchAngle);
++    form->addRow("Rotation axis lies along", rotationAxis);
++    form->addRow("Interpolation", interpolation);
++    estimateButton = new QPushButton("Estimate angle shift and Z scale", parent);
++    estimateButton->setObjectName("estimateButton");
++    form->addRow(estimateButton);
++
++    auto* test = new QGroupBox("Compare projections across the switch", parent);
++    sweepParameter = new QComboBox(parent);
++    sweepParameter->setObjectName("sweepParameter");
++    sweepParameter->addItem("Angle shift", "angle_shift");
++    sweepParameter->addItem("Z stage scale", "scale_z");
++    sweepParameter->addItem("X stage scale", "scale_x");
++    start = number("sweepStart", -30, 30, 3, 0.1, -2);
++    stop = number("sweepStop", -30, 30, 3, 0.1, 2);
++    steps = new QSpinBox(parent);
++    steps->setObjectName("sweepSteps");
++    steps->setRange(3, 401);
++    steps->setValue(41);
++    sweepButton = new QPushButton("Plot mismatch", parent);
++    sweepButton->setObjectName("sweepButton");
++    auto* range = new QHBoxLayout;
++    range->addWidget(new QLabel("Vary", parent));
++    range->addWidget(sweepParameter, 1);
++    auto* limits = new QHBoxLayout;
++    limits->addWidget(new QLabel("from", parent));
++    limits->addWidget(start, 1);
++    limits->addWidget(new QLabel("to", parent));
++    limits->addWidget(stop, 1);
++    limits->addWidget(new QLabel("steps", parent));
++    limits->addWidget(steps);
++    range->addWidget(sweepButton);
++    auto* testLayout = new QVBoxLayout(test);
++    testLayout->addLayout(range);
++    testLayout->addLayout(limits);
++    plotView = new QVTKGLWidget(parent);
++    plotView->setMinimumSize(260, 150);
++    testLayout->addWidget(plotView, 1);
++
++    status = new QLabel(parent);
++    status->setObjectName("status");
++    status->setWordWrap(true);
++    busy = new QProgressBar(parent);
++    busy->setRange(0, 0);
++    busy->setTextVisible(false);
++
++    auto* right = new QVBoxLayout;
++    right->addWidget(parameters);
++    right->addWidget(test, 1);
++    right->addWidget(busy);
++    right->addWidget(status);
++
++    auto* layout = new QHBoxLayout(parent);
++    layout->setContentsMargins(0, 0, 0, 0);
++    layout->addLayout(left, 1);
++    layout->addLayout(right, 1);
++
++    chartView->SetRenderWindow(plotView->renderWindow());
++    chartView->SetInteractor(plotView->interactor());
++    chartView->GetScene()->AddItem(chart);
++    chart->SetShowLegend(true);
++    chart->GetLegend()->SetHorizontalAlignment(vtkChartLegend::RIGHT);
++    chart->GetLegend()->SetVerticalAlignment(vtkChartLegend::TOP);
++    chart->GetAxis(vtkAxis::LEFT)->SetTitle("MSE");
++    chart->GetAxis(vtkAxis::BOTTOM)->SetTitle("");
++  }
++
++  void connectSignals()
++  {
++    connect(sweepButton, &QPushButton::clicked, this, [this]() { run(false); });
++    connect(estimateButton, &QPushButton::clicked, this,
++            [this]() { run(true); });
++    connect(&watcher, &QFutureWatcher<Result>::finished, this,
++            [this]() { finished(watcher.result()); });
++    connect(sweepParameter, &QComboBox::currentIndexChanged, this, [this]() {
++      applySweepDefaults();
++      clearSweep();
++    });
++    connect(slider, &QSlider::valueChanged, this, [this](int i) {
++      if (i < sweep.values.size()) {
++        // Selecting a sweep value also sets it as the value to apply.
++        QSignalBlocker block(swept());
++        swept()->setValue(sweep.values[i]);
++      }
++      showSelection();
++    });
++    connect(view, &QComboBox::currentIndexChanged, this,
++            [this]() { showImages(); });
++    // The curves belong to the other parameters' values: changing one of
++    // those makes them out of date. Editing the swept one moves the marker.
++    for (auto* box : { angleShift, scaleX, scaleZ, switchAngle }) {
++      connect(box, &QDoubleSpinBox::valueChanged, this, [this, box]() {
++        if (!sweep.values.isEmpty() && box == swept()) {
++          selectNearest(box->value());
++        } else {
++          clearSweep();
++        }
++      });
++    }
++    connect(rotationAxis, &QComboBox::currentIndexChanged, this,
++            [this]() { clearSweep(); });
++  }
++
++  QDoubleSpinBox* swept() const
++  {
++    auto name = sweepParameter->currentData().toString();
++    return name == "angle_shift" ? angleShift
++                                 : (name == "scale_z" ? scaleZ : scaleX);
++  }
++
++  void applySweepDefaults()
++  {
++    bool angle = swept() == angleShift;
++    double middle = angle ? 0.0 : 1.0;
++    double half = angle ? 2.0 : 0.1;
++    for (auto* box : { start, stop }) {
++      box->setRange(angle ? -30 : 0.2, angle ? 30 : 5);
++      box->setSingleStep(angle ? 0.1 : 0.01);
++    }
++    start->setValue(middle - half);
++    stop->setValue(middle + half);
++  }
++
++  void run(bool estimate)
++  {
++    if (!image || watcher.isRunning()) {
++      return;
++    }
++    if (!estimate && stop->value() <= start->value()) {
++      status->setText("The end of the range must be above its start.");
++      return;
++    }
++    Settings s{ script().toStdString(),
++                image,
++                sweepParameter->currentData().toString().toStdString(),
++                start->value(),
++                stop->value(),
++                steps->value(),
++                angleShift->value(),
++                scaleX->value(),
++                scaleZ->value(),
++                switchAngle->value(),
++                rotationAxis->currentData().toInt() };
++    status->setText("Comparing projections...");
++    setRunning(true);
++    watcher.setFuture(
++      QtConcurrent::run([s, estimate]() { return runScript(s, estimate); }));
++  }
++
++  void setRunning(bool running)
++  {
++    busy->setVisible(running);
++    for (QWidget* w : std::initializer_list<QWidget*>{
++           angleShift, scaleX, scaleZ, switchAngle, rotationAxis, sweepParameter,
++           start, stop, steps, sweepButton, estimateButton }) {
++      w->setEnabled(!running && image);
++    }
++  }
++
++  void finished(const Result& result)
++  {
++    setRunning(false);
++    if (!result.error.isEmpty()) {
++      estimateText.clear();
++      // Show the reason, not the traceback.
++      status->setText("Failed: " + result.error.section('\n', 0, 0));
++      return;
++    }
++    if (result.isEstimate) {
++      angleShift->setValue(result.angleShift);
++      scaleZ->setValue(result.scaleZ);
++      status->setText(QString("Estimate: angle shift %1 deg, Z scale %2. %3")
++                        .arg(result.angleShift, 0, 'f', 3)
++                        .arg(result.scaleZ, 0, 'f', 4)
++                        .arg(result.note));
++      // Show the match at the new values.
++      double half = (stop->value() - start->value()) / 2;
++      start->setValue(swept()->value() - half);
++      stop->setValue(swept()->value() + half);
++      estimateText = status->text(); // shown again when the sweep is done
++      run(false);
++      return;
++    }
++    sweep = result;
++    QStringList minima;
++    for (int c = 0; c < sweep.curves.size(); ++c) {
++      auto& curve = sweep.curves[c];
++      auto i = std::min_element(curve.begin(), curve.end()) - curve.begin();
++      minima << QString("%1: %2").arg(sweep.labels[c]).arg(sweep.values[i]);
++    }
++    if (estimateText.isEmpty()) {
++      status->setText(QString("Lowest combined mismatch at %1 (%2)")
++                        .arg(sweep.best)
++                        .arg(minima.join(", ")));
++    } else {
++      status->setText(estimateText);
++    }
++    {
++      QSignalBlocker block(slider);
++      slider->setRange(0, sweep.values.size() - 1);
++    }
++    double target = estimateText.isEmpty() ? sweep.best : swept()->value();
++    if (estimateText.isEmpty()) {
++      QSignalBlocker block(swept());
++      swept()->setValue(target);
++    }
++    estimateText.clear();
++    updateState();
++    showImages();
++    selectNearest(target);
++  }
++
++  void selectNearest(double value)
++  {
++    int nearest = 0;
++    for (int i = 1; i < sweep.values.size(); ++i) {
++      if (std::abs(sweep.values[i] - value) <
++          std::abs(sweep.values[nearest] - value)) {
++        nearest = i;
++      }
++    }
++    QSignalBlocker block(slider);
++    slider->setValue(nearest);
++    showSelection();
++  }
++
++  void clearSweep()
++  {
++    if (sweep.values.isEmpty()) {
++      return;
++    }
++    sweep = Result();
++    status->setText("Settings changed. Plot the mismatch again.");
++    updateState();
++    chart->ClearPlots();
++    plotView->renderWindow()->Render();
++    renderer->RemoveViewProp(slice);
++    imageView->renderWindow()->Render();
++  }
++
++  void updateState()
++  {
++    bool ready = !sweep.values.isEmpty();
++    slider->setEnabled(ready);
++    view->setEnabled(ready);
++    if (!ready) {
++      sliderLabel->setText(
++        image ? "Plot the mismatch to compare the projections on either side "
++                "of each stage switch."
++              : "No input data available.");
++    }
++    if (!watcher.isRunning()) {
++      setRunning(false);
++    }
++  }
++
++  void showImages()
++  {
++    if (sweep.values.isEmpty()) {
++      return;
++    }
++    vtkImageData* data =
++      view->currentIndex() == 0 ? sweep.checkerboard : sweep.difference;
++    mapper->SetInputData(data);
++    double* range = data->GetScalarRange();
++    double low = range[0], high = range[1];
++    if (view->currentIndex() == 1) {
++      high = std::max(std::abs(low), std::abs(high)) / 2; // zero is mid gray
++      low = -high;
++    }
++    slice->GetProperty()->SetColorWindow(high - low);
++    slice->GetProperty()->SetColorLevel((high + low) / 2);
++    renderer->AddViewProp(slice);
++
++    double b[6];
++    data->GetBounds(b);
++    auto* camera = renderer->GetActiveCamera();
++    camera->ParallelProjectionOn();
++    camera->SetFocalPoint((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, 0);
++    camera->SetPosition((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, b[5] + 1000);
++    camera->SetViewUp(0, 1, 0);
++    renderer->ResetCamera(b);
++    int* size = imageView->renderWindow()->GetSize();
++    double aspect = size[1] > 0 ? double(size[0]) / size[1] : 1.0;
++    camera->SetParallelScale(
++      0.52 * std::max(b[3] - b[2], (b[1] - b[0]) / std::max(aspect, 0.1)));
++    showSelection();
++  }
++
++  void showSelection()
++  {
++    if (sweep.values.isEmpty()) {
++      return;
++    }
++    int i = slider->value();
++    QStringList parts;
++    for (int c = 0; c < sweep.curves.size(); ++c) {
++      parts << QString("%1: MSE %2")
++                 .arg(sweep.labels[c])
++                 .arg(sweep.curves[c][i], 0, 'g', 3);
++    }
++    sliderLabel->setText(QString("%1 = %2\nTop to bottom: %3")
++                           .arg(sweepParameter->currentText())
++                           .arg(sweep.values[i], 0, 'f', 4)
++                           .arg(parts.join("  |  ")));
++    mapper->SetSliceNumber(i);
++    renderer->ResetCameraClippingRange();
++    imageView->renderWindow()->Render();
++    drawChart(sweep.values[i]);
++  }
++
++  void addLine(const QList<double>& x, const QList<double>& y,
++               const QString& name, const unsigned char color[3], double width)
++  {
++    vtkNew<vtkFloatArray> xs;
++    vtkNew<vtkFloatArray> ys;
++    xs->SetName("Value");
++    ys->SetName(name.toUtf8().constData());
++    for (int i = 0; i < x.size(); ++i) {
++      xs->InsertNextValue(x[i]);
++      ys->InsertNextValue(y[i]);
++    }
++    vtkNew<vtkTable> table;
++    table->AddColumn(xs);
++    table->AddColumn(ys);
++    auto* line = chart->AddPlot(vtkChart::LINE);
++    line->SetInputData(table, 0, 1);
++    line->SetColor(color[0], color[1], color[2], 255);
++    line->SetWidth(width);
++  }
++
++  void drawChart(double selected)
++  {
++    static const unsigned char colors[][3] = { { 0, 114, 189 },
++                                               { 217, 83, 25 },
++                                               { 119, 172, 48 },
++                                               { 126, 47, 142 } };
++    static const unsigned char gray[3] = { 90, 90, 90 };
++    chart->ClearPlots();
++    double low = sweep.curves[0][0], high = low;
++    for (int c = 0; c < sweep.curves.size(); ++c) {
++      addLine(sweep.values, sweep.curves[c], sweep.labels[c], colors[c % 4], 2);
++      for (double v : sweep.curves[c]) {
++        low = std::min(low, v);
++        high = std::max(high, v);
++      }
++    }
++    addLine({ selected, selected }, { low, high }, "Selected", gray, 1.5);
++    chart->GetAxis(vtkAxis::BOTTOM)
++      ->SetTitle(sweepParameter->currentText().toUtf8().constData());
++    chart->RecalculateBounds();
++    plotView->renderWindow()->Render();
++  }
++
++  QString estimateText;
++};
++
++StageScalingWidget::StageScalingWidget(
++  const QMap<QString, pipeline::PortData>& inputs, QWidget* p)
++  : pipeline::CustomPythonNodeWidget(p)
++{
++  vtkSmartPointer<vtkImageData> image;
++  auto it = inputs.constFind(QStringLiteral("volume"));
++  if (it != inputs.constEnd()) {
++    auto volume = it.value().value<pipeline::VolumeDataPtr>();
++    if (volume && volume->isValid()) {
++      image = volume->imageData();
++    }
++  }
++  m_internal.reset(new Internal(image, this));
++  m_internal->script = [this]() { return m_script; };
++}
++
++StageScalingWidget::~StageScalingWidget() = default;
++
++void StageScalingWidget::getValues(QMap<QString, QVariant>& map)
++{
++  auto& d = *m_internal;
++  map.insert("angle_shift", d.angleShift->value());
++  map.insert("scale_x", d.scaleX->value());
++  map.insert("scale_z", d.scaleZ->value());
++  map.insert("switch_angle", d.switchAngle->value());
++  map.insert("rotation_axis", d.rotationAxis->currentData());
++  map.insert("interpolation", d.interpolation->currentData());
++}
++
++void StageScalingWidget::setValues(const QMap<QString, QVariant>& map)
++{
++  auto& d = *m_internal;
++  const QMap<QString, QDoubleSpinBox*> numbers = {
++    { "angle_shift", d.angleShift },
++    { "scale_x", d.scaleX },
++    { "scale_z", d.scaleZ },
++    { "switch_angle", d.switchAngle }
++  };
++  for (auto n = numbers.constBegin(); n != numbers.constEnd(); ++n) {
++    if (map.contains(n.key())) {
++      n.value()->setValue(map[n.key()].toDouble());
++    }
++  }
++  const QMap<QString, QComboBox*> choices = {
++    { "rotation_axis", d.rotationAxis }, { "interpolation", d.interpolation }
++  };
++  for (auto c = choices.constBegin(); c != choices.constEnd(); ++c) {
++    int index = map.contains(c.key())
++                  ? c.value()->findData(map[c.key()].toInt())
++                  : -1;
++    if (index >= 0) {
++      c.value()->setCurrentIndex(index);
++    }
++  }
++}
++
++} // namespace tomviz
+diff --git a/tomviz/StageScalingWidget.h b/tomviz/StageScalingWidget.h
+new file mode 100644
+index 00000000..7837b964
+--- /dev/null
++++ b/tomviz/StageScalingWidget.h
+@@ -0,0 +1,41 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#ifndef tomvizStageScalingWidget_h
++#define tomvizStageScalingWidget_h
++
++#include "CustomPythonNodeWidget.h"
++#include "PortData.h"
++
++#include <QMap>
++#include <QScopedPointer>
++#include <QString>
++
++namespace tomviz {
++
++/// Interactive editor for operators that correct the scan-stage scale and
++/// angle offset of a tilt series. The operator's script provides
++/// test_stage_scaling() (sweep one parameter, returning the mismatch across
++/// each stage handover) and estimate_stage_scaling().
++class StageScalingWidget : public pipeline::CustomPythonNodeWidget
++{
++  Q_OBJECT
++
++public:
++  StageScalingWidget(const QMap<QString, pipeline::PortData>& inputs,
++                     QWidget* parent = nullptr);
++  ~StageScalingWidget() override;
++
++  void getValues(QMap<QString, QVariant>& map) override;
++  void setValues(const QMap<QString, QVariant>& map) override;
++
++private:
++  Q_DISABLE_COPY(StageScalingWidget)
++
++  class Internal;
++  QScopedPointer<Internal> m_internal;
++};
++
++} // namespace tomviz
++
++#endif

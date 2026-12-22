@@ -3,6 +3,7 @@
 Uses align_tomography_normalized.normalize_frame_sums. Only valid when the total
 projected signal should be constant versus angle. No clipping or filtering.
 """
+import importlib
 import os
 import sys
 
@@ -65,6 +66,8 @@ class NormalizeFrameSums(tomviz.nodes.TransformNode):
         if arr is None or arr.ndim != 3:
             raise ValueError('Expected a 3D tilt series (x, y, tilt)')
         stack = np.array(_view(arr, rotation_axis), dtype=np.float32, order='C')
+        importlib.import_module('tomviz_channels').require_positive_frames(
+            stack, 'Normalize Frame Sums')
         normalized, info = atn.normalize_frame_sums(stack, target=target,
                                                     return_info=True)
         f = info['factors']

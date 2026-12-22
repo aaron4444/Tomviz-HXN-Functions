@@ -5,6 +5,7 @@ Tomviz new node API (tomviz.nodes.TransformNode). Tomviz stores a tilt series as
 in and back out. Tilt angles are not changed: no frame is added, dropped or
 reordered. Transforms map OUTPUT -> INPUT (x, y) coordinates of the ORIGINAL data.
 """
+import importlib
 import json
 import os
 import sys
@@ -115,8 +116,10 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
                   max_shear=0.035, max_shift=60.0, interpolation=2,
                   clip_nonnegative=True, normalize_sum=False,
                   normalization_target='mean', replace_nonfinite=True,
-                  threads=2, code_dir='', save_transforms=''):
+                  threads=2, code_dir='', save_transforms='',
+                  align_all_channels=True):
         atn = _load_module(code_dir)
+        channels = importlib.import_module('tomviz_channels')
         method = _choice(method, METHODS)
         strategy = _choice(translation_strategy, STRATEGIES)
         interpolation = _choice(interpolation, INTERPS)
@@ -146,7 +149,7 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             interpolation=interpolation, return_info=True,
             normalize_sum=bool(normalize_sum),
             normalization_target=normalization_target,
-            clip_nonnegative=bool(clip_nonnegative))
+            clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative))
         self.progress.value = 2
 
         metrics = {}
@@ -161,6 +164,10 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
         except ValueError as exc:
             print('  sinogram metrics unavailable: %s' % exc)
         print('  geometry events:', info['events'] or 'none')
+        if info['isolated_frames']:
+            print('  WARNING: frame(s) %s do not match either neighbor and got no scale or '
+                  'shear correction. Inspect them, and consider removing them.'
+                  % info['isolated_frames'])
         corr = info['correction_xy']
         print('  max |correction| x %.2f px, y %.2f px'
               % (np.abs(corr[:, 0]).max(), np.abs(corr[:, 1]).max()))
@@ -181,5 +188,9 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             print('  saved transforms (output -> input, x/y):', path)
 
         out = _replace_active(ds, _from_stack(aligned, rotation_axis))
+        if align_all_channels:
+            channels.align_other_channels(out, ds, info['transforms'], atn.resample_aligned_stack,
+                                          _view, _from_stack, rotation_axis,
+                                          interpolation, clip_nonnegative)
         self.progress.value = 3
         return {'volume': out}

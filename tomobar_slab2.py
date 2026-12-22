@@ -39,7 +39,8 @@ def transform(
         raise ValueError("dataset.tilt_angles is empty. This operator requires tilt angles.")
 
     # Standardize to (angles, detY, detX)
-    data = _to_angles_first(data, angles_deg)
+    # The GPU projector and regularizer read float32; float64 input gives all NaN.
+    data = _to_angles_first(data, angles_deg).astype(np.float32)
 
     if remove_nans:
         data = np.nan_to_num(data, nan=0.0, posinf=0.0, neginf=0.0)

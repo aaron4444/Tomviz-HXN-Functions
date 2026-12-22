@@ -21,6 +21,7 @@ did NOT improve the angles (angle and shift errors are partly degenerate), so
 angle refinement is off by default. On dense series (about 1 deg spacing) the angle
 objective is very flat; it is most useful for sparse or suspect angle lists.
 """
+import importlib
 import json
 import os
 import sys
@@ -301,9 +302,10 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
                   refine_shifts=True, shift_only_rounds=2, device=0, axis_file='', manual_axis=False,
                   rotation_center=-1.0, axis_tilt_deg=0.0, axis_reference_row=-1.0,
                   interpolation=2, clip_nonnegative=True, replace_nonfinite=True,
-                  threads=2, code_dir='', save_report=''):
+                  threads=2, code_dir='', save_report='', align_all_channels=True):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
         atn = _load(code_dir, 'align_tomography_normalized')
+        channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, INTERPS)
         use_gpu = {'auto': 'auto', 'cpu': False, 'gpu': True}[_choice(device, DEVICES)]
         if atn.cv2 is not None:
@@ -318,7 +320,8 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
                 raise ValueError('Manual axis needs a rotation center >= 0')
         else:
             if not axis_file or not os.path.isfile(axis_file):
-                raise ValueError('Select the rotation_axis.json from Find Rotation Axis, '
+                raise ValueError('Select the rotation_axis.json from Find Rotation Axis (run it '
+                                 'with "Save calibration to folder" set), '
                                  'or tick "Use manual axis values"')
             with open(axis_file) as f:
                 axis = json.load(f)
@@ -352,11 +355,17 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
         M[:, 0, 2] = -shifts[:, 1]          # output -> input (x, y)
         M[:, 1, 2] = -shifts[:, 0]
         aligned = atn.resample_aligned_stack(stack, M, interpolation=interpolation,
-                                             clip_nonnegative=bool(clip_nonnegative))
+                                             clip_nonnegative=channels.clip_is_safe(
+                                                 stack, clip_nonnegative))
         if save_report:
             with open(str(save_report), 'w') as f:
                 json.dump(dict(angles_in=angles.tolist(), angles_refined=theta.tolist(),
                                shifts_yx_px=shifts.tolist(), history=history,
                                axis=dict(center=c, tilt_deg=t, reference_row=r)),
                           f, indent=2)
-        return {'volume': _replace_active(ds, _from_stack(aligned, rotation_axis), theta)}
+        out = _replace_active(ds, _from_stack(aligned, rotation_axis), theta)
+        if align_all_channels:
+            channels.align_other_channels(out, ds, M, atn.resample_aligned_stack,
+                                          _view, _from_stack, rotation_axis,
+                                          interpolation, clip_nonnegative)
+        return {'volume': out}

@@ -353,7 +353,8 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
                 raise ValueError('Manual axis needs a rotation center >= 0')
         else:
             if not axis_file or not os.path.isfile(axis_file):
-                raise ValueError('Select the rotation_axis.json from Find Rotation Axis, '
+                raise ValueError('Select the rotation_axis.json from Find Rotation Axis (run it '
+                                 'with "Save calibration to folder" set), '
                                  'or tick "Use manual axis values"')
             with open(axis_file) as f:
                 axis = json.load(f)

@@ -109,11 +109,19 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
               max_scale=.08,max_shear=.035,full_affine=False):
     n,h,w=b.shape; center=np.array([(w-1)/2,(h-1)/2])
     pairs=np.array([_ecc(b[i],b[i+1],True)[1] for i in range(n-1)])
-    L=pairs[:,:,:2]
+    L=pairs[:,:,:2]; isolated=[]
+    def exceeds(m,scale,shear): return not (abs(m[0,0]-1)<=scale and abs(m[1,0])<=shear)
     if events is None:
+        # A single bad frame looks like two opposite geometry changes. If its two
+        # neighbors agree with each other, it is an outlier, not an event.
+        for i in range(1,n-1):
+            if (exceeds(L[i-1],max_scale,max_shear) or exceeds(L[i],max_scale,max_shear)):
+                if not exceeds(_ecc(b[i-1],b[i+1],True)[1],scale_threshold,shear_threshold):
+                    isolated.append(i)
         # Exclude isolated shear-only estimates unless explicitly requested.
         events=np.flatnonzero((abs(L[:,0,0]-1)>scale_threshold) |
             ((abs(L[:,1,0])>shear_threshold)&(abs(L[:,0,0]-1)>.006)))+1
+        events=[i for i in events if i not in isolated and i-1 not in isolated]
     events=sorted(set(int(i) for i in events))
     if any(i<1 or i>=n for i in events): raise ValueError("event out of range")
     mats=np.tile(np.eye(3),(n,1,1)); changes=[]
@@ -134,7 +142,7 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
         mats[i]=M@mats[i-1]
         changes.append(dict(frame=i,scale=float(A[0,0]),yx_shear=float(A[1,0]),
                        xy_shear=float(A[0,1]),y_scale=float(A[1,1])))
-    return mats,changes,pairs
+    return mats,changes,pairs,isolated
 
 def _graph_shifts(b,lags=(1,2,4),max_shift=60.,margin=8):
     n,h,w=b.shape
@@ -302,18 +310,18 @@ def align_tomography_stack(stack, method="event_affine", translation_strategy="p
     _require_cv2()
     b=_prepare(stack,registration_sigma)
     if method=="translation":
-        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None
+        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None;isolated=[]
         # Use supplied geometry event positions as translation step candidates.
         jump_events=[] if events is None else list(events)
     elif method in ("event_affine","event_full_affine"):
-        G,changes,pairs=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
+        G,changes,pairs,isolated=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
                                  method=="event_full_affine")
         jump_events=[c["frame"] for c in changes]
     else: raise ValueError("unknown method")
     aligned,info=_align_with_geometry(stack,b,G,jump_events,translation_strategy,
                                       smooth_spacing,lags,max_shift,interpolation)
     info.update(method=method,translation_strategy=translation_strategy,
-                events=changes,pair_affines=pairs,geometry=G,
+                events=changes,isolated_frames=isolated,pair_affines=pairs,geometry=G,
                 interpolation=interpolation,clip_nonnegative=bool(clip_nonnegative))
     if clip_nonnegative:
         np.maximum(aligned,0,out=aligned)
