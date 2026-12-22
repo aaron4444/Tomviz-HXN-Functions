@@ -9,17 +9,21 @@ State of the work on branch `tomviz-workspace`, for picking it up on another mac
   including the CCPi PD_TV regulariser.
 - `test_operators.py` passes for 12 operators in the ToMoBAR environment. It shows they
   run and return finite data on a small phantom, not that the results are good.
-- `tomobar_slab2` on a jitter-free phantom, after Transpose Data `[1,0,2]`: 0.999
-  correlation with the true slice.
+- `tomobar_slab2` on a jitter-free phantom, whose axis is along y, after Transpose Data
+  `[1,0,2]`: 0.999 correlation with the true slice.
+- On the real chip dataset (Cu XRF and ptychography phase), outside the GUI: the
+  `hxn_functions` operators except `ReconstructPFITRE`, plus `tomobar_slab2`,
+  `transpose` and `mask_above_threshold`, all ran, and the aligned reconstructions
+  resolve the wiring. The rotation axis is along array x.
 - In the Tomviz GUI, `tomobar_slab2` ran through the external environment on a real
-  ptychography stack. That input was neither normalized nor transposed, so its output
-  is not a valid reconstruction.
+  ptychography stack. That input was not normalized, so its output is not a valid
+  reconstruction.
 - Tomviz builds from source with the patch, and its environment tests pass. The full
   Tomviz test suite was not run.
 
 ## Not tested
 
-- Any `hxn_functions` operator on real data or in the Tomviz GUI.
+- Any `hxn_functions` operator in the Tomviz GUI, or on the AuAg dataset.
 - `ReconstructPFITRE`, `PFITRE_150`, `PFITRE_2d_centers` and `mask_above_threshold`
   through this setup.
 - Anything on Linux. The lock files include linux-64, but it was never installed there.
@@ -28,11 +32,10 @@ State of the work on branch `tomviz-workspace`, for picking it up on another mac
 ## Next steps
 
 1. Copy the test datasets over separately. They are not in this repository.
-2. Chip dataset: get a matching set. The phase stack, the Cu stack and the angle list had
-   different lengths, so frames could not be matched to angles. It needs one angle per
-   frame for each stack.
-3. Compare the alignment operators on both datasets, XRF and ptychography, using
-   Sinogram Metrics before and after.
+2. Chip phase: the automatic rotation axis fit was unreliable. Applying the Cu alignment,
+   rescaled for pixel size, worked; make that an operator. Drop the last ptychography
+   frame (+90 degrees), which is bad.
+3. Run the same alignment comparison on the AuAg dataset.
 4. Reconstruct with Tilted TV, ToMoBAR and PFITRE from the same aligned stack.
 5. Merge this branch once the operators have been checked on real data.
 6. Decide whether to submit the Windows patch to OpenChemistry/tomviz.

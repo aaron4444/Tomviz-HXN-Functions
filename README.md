@@ -55,9 +55,16 @@ the copies in `local-operators/`.
 
 ## Using them
 
-- **Rotation axis.** The `hxn_functions` operators default to an axis along array y
-  (a vertical axis, as TIFF stacks load). `tomobar_slab2` needs it along array x:
-  run **Transpose Data** with `[1,0,2]` first.
+- **Rotation axis: check it for every dataset.** Compare the -90 and +90 degree frames.
+  If one is the other flipped up-down, the axis is along array x; if flipped
+  left-right, it is along array y. The HXN `.emd` stacks tested so far have it along x.
+  - The `hxn_functions` operators default to array y. For those stacks, set **Rotation
+    axis lies along** to **Array X** in every one.
+  - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
+    only if the axis is along y.
+- **ToMoBAR centre.** Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
+  from Find Rotation Axis.
+- **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.
 - **ToMoBAR input** must be positive and normalized. Run **Normalize Projections** first.
 - **Tilt angles** must be set, one per projection. TIFF files don't carry them.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
