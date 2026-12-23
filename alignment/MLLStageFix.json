@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "name": "MLLStageFix",
+  "label": "MLL Stage Scaling Fix (HXN)",
+  "description": "Rescale each projection along the scan direction to correct the X/Z piezo calibration difference (the scan switches piezo at |angle| = 45 deg) and the angle offset. Factors: cos(a - angle_shift)/cos(a) * scaling_X for |a| < 45, |sin(a - angle_shift)/sin(a)| * scaling_Z for |a| >= 45. Keep scaling_X at 1; only the Z/X ratio matters. Refit the values each beamtime cycle. Run before alignment.",
+  "widget": "MLLStageFixWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "The scan direction is perpendicular to the rotation axis. EMD files loaded in Tomviz use Array X; a TIFF stack with a vertical axis is Array Y.",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        { "Array Y (vertical axis, TIFF-loaded stack)": 0 },
+        { "Array X (tomviz convention)": 1 }
+      ]
+    },
+    {
+      "name": "angle_shift",
+      "label": "Angle offset (deg)",
+      "description": "Offset between nominal and true angle: true = nominal - angle_shift. Chip dataset, Dec 2026 fit: -0.16.",
+      "type": "double",
+      "default": 0.0,
+      "precision": 3
+    },
+    {
+      "name": "scaling_X",
+      "label": "scaling_X (X piezo, |angle| < 45)",
+      "description": "X piezo calibration factor. Keep at 1 and set scaling_Z relative to it.",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "precision": 4
+    },
+    {
+      "name": "scaling_Z",
+      "label": "scaling_Z (Z piezo, |angle| >= 45)",
+      "description": "Z piezo calibration relative to X. Usually 2-4% from 1. Chip dataset, Dec 2026 fit: 1.0198.",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "precision": 4
+    }
+  ]
+}

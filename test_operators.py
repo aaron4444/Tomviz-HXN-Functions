@@ -25,7 +25,7 @@ OPERATORS = Path(__file__).resolve().parent / 'local-operators'
 
 # Operators that must move every channel the same way.
 ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSavedTransforms',
-                'GenfireAngularRefinement', 'MLLStageCorrection')
+                'GenfireAngularRefinement', 'MLLStageCorrection', 'MLLStageFix')
 
 
 def tilt_series(size=64, rows=48, jitter=1.0):
@@ -126,6 +126,7 @@ def main():
         cases = [
             ('NormalizeProjections', dict(edge_rows=2)),
             ('NormalizeFrameSums', {}),
+            ('MLLStageFix', dict(angle_shift=-0.16, scaling_Z=1.02)),
             ('SinogramMetrics', {}),
             ('AlignCoMCrossCorrelation', {}),
             ('AlignTomographyStack', dict(save_transforms=transforms)),

@@ -1,0 +1,729 @@
+diff --git a/tomviz/Behaviors.cxx b/tomviz/Behaviors.cxx
+index 4187750f..89f686a9 100644
+--- a/tomviz/Behaviors.cxx
++++ b/tomviz/Behaviors.cxx
+@@ -15,6 +15,7 @@
+ #include "ThresholdRangeWidget.h"
+ #include "ShiftRotationCenterWidget.h"
+ #include "StageScalingWidget.h"
++#include "MLLStageFixWidget.h"
+ #include "RotateAlignWidget.h"
+ #include "CustomNodeWidgetRegistry.h"
+ #include "ClippingRangeBehavior.h"
+@@ -132,6 +133,8 @@ void Behaviors::registerCustomOperatorUIs()
+     "ShiftRotationCenterWidget", /*needsData=*/true);
+   registerCustomNodeWidget<StageScalingWidget>(
+     "StageScalingWidget", /*needsData=*/true);
++  registerCustomNodeWidget<MLLStageFixWidget>(
++    "MLLStageFixWidget", /*needsData=*/true);
+   registerCustomNodeWidget<ManualManipulationWidget>(
+     "ManualManipulationWidget", /*needsData=*/true);
+   registerCustomNodeWidget<SelectCylinderWidget>(
+diff --git a/tomviz/CMakeLists.txt b/tomviz/CMakeLists.txt
+index afbe7c1b..961d9680 100644
+--- a/tomviz/CMakeLists.txt
++++ b/tomviz/CMakeLists.txt
+@@ -102,6 +102,8 @@ set(SOURCES
+   ShiftRotationCenterWidget.h
+   StageScalingWidget.cxx
+   StageScalingWidget.h
++  MLLStageFixWidget.cxx
++  MLLStageFixWidget.h
+   GenericHDF5Format.cxx
+   GenericHDF5Format.h
+   GradientOpacityWidget.h
+diff --git a/tomviz/MLLStageFixWidget.cxx b/tomviz/MLLStageFixWidget.cxx
+new file mode 100644
+index 00000000..4bbed843
+--- /dev/null
++++ b/tomviz/MLLStageFixWidget.cxx
+@@ -0,0 +1,561 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#include "MLLStageFixWidget.h"
++
++#include "PythonUtilities.h"
++#include "QVTKGLWidget.h"
++#include "pipeline/data/VolumeData.h"
++
++// Qt defines 'slots' as a macro which conflicts with Python's object.h.
++#pragma push_macro("slots")
++#undef slots
++#include <pybind11/embed.h>
++#include <pybind11/pybind11.h>
++
++#include "pybind11/PybindVTKTypeCaster.h"
++#pragma pop_macro("slots")
++
++#include <pqApplicationCore.h>
++#include <pqSettings.h>
++
++#include <vtkAxis.h>
++#include <vtkChartXY.h>
++#include <vtkContextScene.h>
++#include <vtkContextView.h>
++#include <vtkDataArray.h>
++#include <vtkFieldData.h>
++#include <vtkFloatArray.h>
++#include <vtkImageData.h>
++#include <vtkNew.h>
++#include <vtkPen.h>
++#include <vtkPlot.h>
++#include <vtkRenderWindow.h>
++#include <vtkSmartPointer.h>
++#include <vtkTable.h>
++
++#include <QComboBox>
++#include <QDoubleSpinBox>
++#include <QFormLayout>
++#include <QFutureWatcher>
++#include <QGridLayout>
++#include <QGroupBox>
++#include <QHBoxLayout>
++#include <QKeyEvent>
++#include <QLabel>
++#include <QMessageBox>
++#include <QProgressDialog>
++#include <QPushButton>
++#include <QSpinBox>
++#include <QVBoxLayout>
++#include <QtConcurrent>
++
++#include <cmath>
++#include <limits>
++
++PYBIND11_VTK_TYPECASTER(vtkImageData)
++
++namespace py = pybind11;
++
++namespace tomviz {
++
++namespace {
++
++class BusyDialog : public QProgressDialog
++{
++public:
++  BusyDialog(QWidget* parent) : QProgressDialog(parent)
++  {
++    setWindowTitle("Tomviz");
++    setLabelText("Scanning stage parameters...");
++    setMinimum(0);
++    setMaximum(0);
++    setWindowModality(Qt::WindowModal);
++    setCancelButton(nullptr);
++    setWindowFlags((windowFlags() | Qt::CustomizeWindowHint) &
++                   ~Qt::WindowCloseButtonHint);
++    reset();
++  }
++
++  void keyPressEvent(QKeyEvent* e) override
++  {
++    if (e->key() != Qt::Key_Escape) {
++      QProgressDialog::keyPressEvent(e);
++    }
++  }
++};
++
++QDoubleSpinBox* doubleBox(double lo, double hi, double step, int decimals,
++                          double value)
++{
++  auto* box = new QDoubleSpinBox;
++  box->setRange(lo, hi);
++  box->setSingleStep(step);
++  box->setDecimals(decimals);
++  box->setValue(value);
++  box->setKeyboardTracking(false);
++  return box;
++}
++
++QSpinBox* intBox(int lo, int hi, int value)
++{
++  auto* box = new QSpinBox;
++  box->setRange(lo, hi);
++  box->setValue(value);
++  return box;
++}
++
++QList<double> toDoubles(const py::handle& seq)
++{
++  QList<double> out;
++  for (auto item : seq) {
++    out.append(item.is_none() ? std::numeric_limits<double>::quiet_NaN()
++                              : item.cast<double>());
++  }
++  return out;
++}
++
++struct ScanRequest
++{
++  int rotationAxis = 1;
++  double shiftMin = -5, shiftMax = 5;
++  int shiftSteps = 41;
++  double scalingMin = 0.95, scalingMax = 1.05;
++  int scalingSteps = 41;
++  double window = 3;
++};
++
++struct ScanResult
++{
++  bool ok = false;
++  QString error;
++  QList<double> shifts, scalings, mseVsShift, mseVsScaling;
++  double bestShift = 0, bestScaling = 1;
++  int pairs = 0;
++};
++
++struct Chart
++{
++  QVTKGLWidget* view = nullptr;
++  vtkNew<vtkContextView> contextView;
++  vtkNew<vtkChartXY> chart;
++  vtkNew<vtkTable> data;
++  vtkNew<vtkTable> marker;
++  QList<double> x, y;
++
++  void init(const char* title, const char* xTitle)
++  {
++    view = new QVTKGLWidget;
++    view->setMinimumHeight(220);
++    contextView->SetRenderWindow(view->renderWindow());
++    contextView->SetInteractor(view->interactor());
++    contextView->GetScene()->AddItem(chart);
++    chart->SetTitle(title);
++    chart->GetAxis(vtkAxis::BOTTOM)->SetTitle(xTitle);
++    chart->GetAxis(vtkAxis::LEFT)->SetTitle("MSE");
++  }
++
++  // Plot the curve (skipping NaN) and a dashed line at the current value.
++  void update(double current)
++  {
++    chart->ClearPlots();
++    vtkNew<vtkFloatArray> xs, ys;
++    xs->SetName("x");
++    ys->SetName("mse");
++    double lo = std::numeric_limits<double>::max();
++    double hi = std::numeric_limits<double>::lowest();
++    for (int i = 0; i < std::min(x.size(), y.size()); ++i) {
++      if (std::isfinite(y[i])) {
++        xs->InsertNextValue(x[i]);
++        ys->InsertNextValue(y[i]);
++        lo = std::min(lo, y[i]);
++        hi = std::max(hi, y[i]);
++      }
++    }
++    if (xs->GetNumberOfTuples() > 1) {
++      data->Initialize();
++      data->AddColumn(xs);
++      data->AddColumn(ys);
++      auto* line = chart->AddPlot(vtkChart::LINE);
++      line->SetInputData(data, 0, 1);
++      line->SetColor(0, 114, 189, 255);
++      line->SetWidth(2.0);
++
++      double pad = (hi - lo) * 0.05;
++      vtkNew<vtkFloatArray> mx, my;
++      mx->SetName("x");
++      my->SetName("y");
++      mx->InsertNextValue(current);
++      mx->InsertNextValue(current);
++      my->InsertNextValue(lo - pad);
++      my->InsertNextValue(hi + pad);
++      marker->Initialize();
++      marker->AddColumn(mx);
++      marker->AddColumn(my);
++      auto* ind = chart->AddPlot(vtkChart::LINE);
++      ind->SetInputData(marker, 0, 1);
++      ind->SetColor(217, 83, 25, 255);
++      ind->SetWidth(2.0);
++      ind->GetPen()->SetLineType(vtkPen::DASH_LINE);
++    }
++    view->renderWindow()->Render();
++  }
++};
++
++} // namespace
++
++class MLLStageFixWidget::Internal : public QObject
++{
++  Q_OBJECT
++
++public:
++  vtkSmartPointer<vtkImageData> image;
++  QString script;
++  QPointer<MLLStageFixWidget> parent;
++
++  QComboBox* rotationAxis;
++  QDoubleSpinBox* angleShift;
++  QDoubleSpinBox* scalingX;
++  QDoubleSpinBox* scalingZ;
++
++  QDoubleSpinBox* shiftMin;
++  QDoubleSpinBox* shiftMax;
++  QSpinBox* shiftSteps;
++  QDoubleSpinBox* scalingMin;
++  QDoubleSpinBox* scalingMax;
++  QSpinBox* scalingSteps;
++  QDoubleSpinBox* window;
++  QPushButton* runButton;
++  QPushButton* useBestButton;
++  QLabel* resultLabel;
++
++  Chart shiftChart, scalingChart;
++  BusyDialog* busy;
++  QFutureWatcher<ScanResult> watcher;
++  ScanResult last;
++
++  Internal(vtkSmartPointer<vtkImageData> img, MLLStageFixWidget* p)
++    : QObject(p), image(img), parent(p)
++  {
++    auto* layout = new QVBoxLayout(p);
++
++    auto* info = new QLabel;
++    info->setWordWrap(true);
++    info->setText(describeInput());
++    layout->addWidget(info);
++
++    // Scan settings
++    auto* scanBox = new QGroupBox("Find the parameters");
++    auto* scanGrid = new QGridLayout(scanBox);
++    shiftMin = doubleBox(-45, 45, 0.5, 2, -5);
++    shiftMax = doubleBox(-45, 45, 0.5, 2, 5);
++    shiftSteps = intBox(3, 401, 41);
++    scalingMin = doubleBox(0.5, 1.5, 0.005, 4, 0.95);
++    scalingMax = doubleBox(0.5, 1.5, 0.005, 4, 1.05);
++    scalingSteps = intBox(3, 401, 41);
++    window = doubleBox(1, 20, 1, 1, 2);
++    window->setToolTip("Compare projections on opposite sides of +/-45 deg "
++                       "that are at most this many degrees apart.");
++    int row = 0;
++    scanGrid->addWidget(new QLabel("Angle offset (deg) from"), row, 0);
++    scanGrid->addWidget(shiftMin, row, 1);
++    scanGrid->addWidget(new QLabel("to"), row, 2);
++    scanGrid->addWidget(shiftMax, row, 3);
++    scanGrid->addWidget(new QLabel("steps"), row, 4);
++    scanGrid->addWidget(shiftSteps, row, 5);
++    ++row;
++    scanGrid->addWidget(new QLabel("scaling_Z from"), row, 0);
++    scanGrid->addWidget(scalingMin, row, 1);
++    scanGrid->addWidget(new QLabel("to"), row, 2);
++    scanGrid->addWidget(scalingMax, row, 3);
++    scanGrid->addWidget(new QLabel("steps"), row, 4);
++    scanGrid->addWidget(scalingSteps, row, 5);
++    ++row;
++    scanGrid->addWidget(new QLabel("Window (deg)"), row, 0);
++    scanGrid->addWidget(window, row, 1);
++    runButton = new QPushButton("Scan");
++    runButton->setEnabled(image != nullptr);
++    scanGrid->addWidget(runButton, row, 3, 1, 3);
++    layout->addWidget(scanBox);
++
++    auto* explain = new QLabel(
++      "MSE between projections on opposite sides of the piezo switch at "
++      "+/-45 deg (scan-direction gradients, after the fix and after removing "
++      "their translation). Only those projections are used. Each "
++      "curve shows the best value over the other parameter. The dashed line "
++      "is the value set below.");
++    explain->setWordWrap(true);
++    layout->addWidget(explain);
++
++    shiftChart.init("MSE vs angle offset", "Angle offset (deg)");
++    scalingChart.init("MSE vs scaling_Z", "scaling_Z");
++    auto* charts = new QHBoxLayout;
++    charts->addWidget(shiftChart.view);
++    charts->addWidget(scalingChart.view);
++    layout->addLayout(charts, 1);
++
++    auto* resultRow = new QHBoxLayout;
++    resultLabel = new QLabel("Press Scan to compute the curves.");
++    useBestButton = new QPushButton("Use minimum");
++    useBestButton->setEnabled(false);
++    resultRow->addWidget(resultLabel, 1);
++    resultRow->addWidget(useBestButton);
++    layout->addLayout(resultRow);
++
++    // Operator parameters
++    auto* paramBox = new QGroupBox("Parameters");
++    auto* form = new QFormLayout(paramBox);
++    rotationAxis = new QComboBox;
++    rotationAxis->addItem("Array Y (vertical axis, TIFF-loaded stack)", 0);
++    rotationAxis->addItem("Array X (tomviz convention)", 1);
++    rotationAxis->setCurrentIndex(1);
++    angleShift = doubleBox(-45, 45, 0.05, 3, 0);
++    scalingX = doubleBox(0.5, 1.5, 0.001, 4, 1);
++    scalingZ = doubleBox(0.5, 1.5, 0.001, 4, 1);
++    scalingX->setToolTip("Keep at 1; only the Z/X ratio is measurable.");
++    form->addRow("Rotation axis lies along", rotationAxis);
++    form->addRow("Angle offset (deg)", angleShift);
++    form->addRow("scaling_X (X piezo, |angle| < 45)", scalingX);
++    form->addRow("scaling_Z (Z piezo, |angle| >= 45)", scalingZ);
++    layout->addWidget(paramBox);
++
++    busy = new BusyDialog(p);
++    readSettings();
++
++    connect(runButton, &QPushButton::clicked, this, &Internal::startScan);
++    connect(&watcher, &QFutureWatcher<ScanResult>::finished, this,
++            &Internal::scanFinished);
++    connect(useBestButton, &QPushButton::clicked, this, [this]() {
++      angleShift->setValue(last.bestShift);
++      scalingX->setValue(1.0);
++      scalingZ->setValue(last.bestScaling);
++    });
++    connect(angleShift, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
++            this, &Internal::updateMarkers);
++    connect(scalingX, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
++            this, &Internal::updateMarkers);
++    connect(scalingZ, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
++            this, &Internal::updateMarkers);
++  }
++
++  QString describeInput() const
++  {
++    if (!image) {
++      return "No input data yet.";
++    }
++    auto* dims = image->GetDimensions();
++    QString text = QString("Input: %1 x %2 x %3").arg(dims[0]).arg(dims[1])
++                     .arg(dims[2]);
++    auto* angles = image->GetFieldData()
++                     ? image->GetFieldData()->GetArray("tilt_angles")
++                     : nullptr;
++    if (angles && angles->GetNumberOfTuples() > 0) {
++      double range[2];
++      angles->GetRange(range);
++      text += QString(", tilt angles %1 to %2 deg").arg(range[0]).arg(range[1]);
++    } else {
++      text += ". No tilt angles: set them before scanning.";
++    }
++    return text;
++  }
++
++  // scaling_Z relative to scaling_X is what the scan measures.
++  double ratio() const { return scalingZ->value() / scalingX->value(); }
++
++  void updateMarkers()
++  {
++    shiftChart.update(angleShift->value());
++    scalingChart.update(ratio());
++  }
++
++  void startScan()
++  {
++    if (!image) {
++      return;
++    }
++    if (shiftMin->value() >= shiftMax->value() ||
++        scalingMin->value() >= scalingMax->value()) {
++      QMessageBox::warning(parent, "Tomviz",
++                           "Each scan range must go from low to high.");
++      return;
++    }
++    ScanRequest req;
++    req.rotationAxis = rotationAxis->currentData().toInt();
++    req.shiftMin = shiftMin->value();
++    req.shiftMax = shiftMax->value();
++    req.shiftSteps = shiftSteps->value();
++    req.scalingMin = scalingMin->value();
++    req.scalingMax = scalingMax->value();
++    req.scalingSteps = scalingSteps->value();
++    req.window = window->value();
++    writeSettings();
++    busy->show();
++    watcher.setFuture(QtConcurrent::run(
++      [img = image, code = script, req]() { return runScan(img, code, req); }));
++  }
++
++  static ScanResult runScan(vtkSmartPointer<vtkImageData> img, QString code,
++                            ScanRequest req)
++  {
++    ScanResult res;
++    try {
++      Python python;
++      py::module_ boundary = py::module_::import("tomviz._boundary");
++      py::object dataset = boundary.attr("wrap_vtk_image")(
++        py::cast(img.Get(), py::return_value_policy::reference), false);
++
++      py::object moduleType = py::module_::import("types").attr("ModuleType");
++      py::object module = moduleType(py::str("mll_stage_fix_scan"));
++      py::exec(py::str(code.toStdString()), module.attr("__dict__"));
++      if (!py::hasattr(module, "scan_stage_parameters")) {
++        res.error = "The operator script has no scan_stage_parameters().";
++        return res;
++      }
++      py::dict kwargs;
++      kwargs["rotation_axis"] = req.rotationAxis;
++      kwargs["shift_min"] = req.shiftMin;
++      kwargs["shift_max"] = req.shiftMax;
++      kwargs["shift_steps"] = req.shiftSteps;
++      kwargs["scaling_min"] = req.scalingMin;
++      kwargs["scaling_max"] = req.scalingMax;
++      kwargs["scaling_steps"] = req.scalingSteps;
++      kwargs["window"] = req.window;
++      py::dict r =
++        module.attr("scan_stage_parameters")(dataset, **kwargs).cast<py::dict>();
++
++      res.shifts = toDoubles(r["angle_shifts"]);
++      res.scalings = toDoubles(r["scalings_Z"]);
++      res.mseVsShift = toDoubles(r["mse_vs_shift"]);
++      res.mseVsScaling = toDoubles(r["mse_vs_scaling"]);
++      res.bestShift = r["best_angle_shift"].cast<double>();
++      res.bestScaling = r["best_scaling_Z"].cast<double>();
++      res.pairs = static_cast<int>(py::len(r["pairs"]));
++      res.ok = true;
++    } catch (const py::error_already_set& e) {
++      res.error = QString("Python error: %1").arg(e.what());
++    } catch (const std::exception& e) {
++      res.error = QString("Error: %1").arg(e.what());
++    }
++    return res;
++  }
++
++  void scanFinished()
++  {
++    busy->reset();
++    busy->hide();
++    auto res = watcher.result();
++    if (!res.ok) {
++      QMessageBox::critical(parent, "Tomviz", res.error);
++      return;
++    }
++    last = res;
++    shiftChart.x = res.shifts;
++    shiftChart.y = res.mseVsShift;
++    scalingChart.x = res.scalings;
++    scalingChart.y = res.mseVsScaling;
++    auto atEdge = [](double v, const QList<double>& grid) {
++      return !grid.isEmpty() &&
++             (std::abs(v - grid.first()) < 1e-9 ||
++              std::abs(v - grid.last()) < 1e-9);
++    };
++    QString text = QString("Minimum: angle offset %1 deg, scaling_Z %2 "
++                           "(%3 projection pairs).")
++                     .arg(res.bestShift, 0, 'f', 2)
++                     .arg(res.bestScaling, 0, 'f', 4)
++                     .arg(res.pairs);
++    if (atEdge(res.bestShift, res.shifts) ||
++        atEdge(res.bestScaling, res.scalings)) {
++      text += " The minimum is at the edge of a range: widen it and scan again.";
++    }
++    resultLabel->setText(text);
++    useBestButton->setEnabled(true);
++    updateMarkers();
++  }
++
++  void readSettings()
++  {
++    auto* s = pqApplicationCore::instance()->settings();
++    s->beginGroup("MLLStageFixWidget");
++    shiftMin->setValue(s->value("shiftMin", -5.0).toDouble());
++    shiftMax->setValue(s->value("shiftMax", 5.0).toDouble());
++    shiftSteps->setValue(s->value("shiftSteps", 41).toInt());
++    scalingMin->setValue(s->value("scalingMin", 0.95).toDouble());
++    scalingMax->setValue(s->value("scalingMax", 1.05).toDouble());
++    scalingSteps->setValue(s->value("scalingSteps", 41).toInt());
++    window->setValue(s->value("window", 2.0).toDouble());
++    s->endGroup();
++  }
++
++  void writeSettings()
++  {
++    auto* s = pqApplicationCore::instance()->settings();
++    s->beginGroup("MLLStageFixWidget");
++    s->setValue("shiftMin", shiftMin->value());
++    s->setValue("shiftMax", shiftMax->value());
++    s->setValue("shiftSteps", shiftSteps->value());
++    s->setValue("scalingMin", scalingMin->value());
++    s->setValue("scalingMax", scalingMax->value());
++    s->setValue("scalingSteps", scalingSteps->value());
++    s->setValue("window", window->value());
++    s->endGroup();
++  }
++};
++
++#include "MLLStageFixWidget.moc"
++
++MLLStageFixWidget::MLLStageFixWidget(
++  const QMap<QString, pipeline::PortData>& inputs, QWidget* p)
++  : pipeline::CustomPythonNodeWidget(p)
++{
++  vtkSmartPointer<vtkImageData> image;
++  if (auto it = inputs.constFind(QStringLiteral("volume"));
++      it != inputs.constEnd()) {
++    if (auto vol = it.value().value<pipeline::VolumeDataPtr>();
++        vol && vol->isValid()) {
++      image = vol->imageData();
++    }
++  }
++  m_internal.reset(new Internal(image, this));
++}
++
++MLLStageFixWidget::~MLLStageFixWidget() = default;
++
++void MLLStageFixWidget::getValues(QVariantMap& map)
++{
++  map.insert("rotation_axis", m_internal->rotationAxis->currentData().toInt());
++  map.insert("angle_shift", m_internal->angleShift->value());
++  map.insert("scaling_X", m_internal->scalingX->value());
++  map.insert("scaling_Z", m_internal->scalingZ->value());
++}
++
++void MLLStageFixWidget::setValues(const QVariantMap& map)
++{
++  if (map.contains("rotation_axis")) {
++    int i = m_internal->rotationAxis->findData(map["rotation_axis"].toInt());
++    if (i >= 0) {
++      m_internal->rotationAxis->setCurrentIndex(i);
++    }
++  }
++  if (map.contains("angle_shift")) {
++    m_internal->angleShift->setValue(map["angle_shift"].toDouble());
++  }
++  if (map.contains("scaling_X")) {
++    m_internal->scalingX->setValue(map["scaling_X"].toDouble());
++  }
++  if (map.contains("scaling_Z")) {
++    m_internal->scalingZ->setValue(map["scaling_Z"].toDouble());
++  }
++}
++
++void MLLStageFixWidget::setScript(const QString& script)
++{
++  CustomPythonNodeWidget::setScript(script);
++  m_internal->script = script;
++}
++
++void MLLStageFixWidget::writeSettings()
++{
++  m_internal->writeSettings();
++}
++
++} // namespace tomviz
+diff --git a/tomviz/MLLStageFixWidget.h b/tomviz/MLLStageFixWidget.h
+new file mode 100644
+index 00000000..41dfcbbd
+--- /dev/null
++++ b/tomviz/MLLStageFixWidget.h
+@@ -0,0 +1,45 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#ifndef tomvizMLLStageFixWidget_h
++#define tomvizMLLStageFixWidget_h
++
++#include "CustomPythonNodeWidget.h"
++#include "PortData.h"
++
++#include <QMap>
++#include <QScopedPointer>
++#include <QString>
++
++namespace tomviz {
++
++/// Parameter widget for the HXN "MLL Stage Scaling Fix" operator. It runs
++/// the operator script's scan_stage_parameters() on the input tilt series
++/// and plots the mismatch across the +/-45 deg piezo switch against the
++/// angle offset and the Z/X scaling, so the values can be read off the
++/// minimum instead of guessed.
++class MLLStageFixWidget : public pipeline::CustomPythonNodeWidget
++{
++  Q_OBJECT
++
++public:
++  MLLStageFixWidget(const QMap<QString, pipeline::PortData>& inputs,
++                    QWidget* parent = nullptr);
++  ~MLLStageFixWidget() override;
++
++  void getValues(QMap<QString, QVariant>& map) override;
++  void setValues(const QMap<QString, QVariant>& map) override;
++
++  void setScript(const QString& script) override;
++
++  void writeSettings() override;
++
++private:
++  Q_DISABLE_COPY(MLLStageFixWidget)
++
++  class Internal;
++  QScopedPointer<Internal> m_internal;
++};
++
++} // namespace tomviz
++#endif
+diff --git a/tomviz/pipeline/sinks/SliceSink.cxx b/tomviz/pipeline/sinks/SliceSink.cxx
+index 0a7f56d9..f70fd325 100644
+--- a/tomviz/pipeline/sinks/SliceSink.cxx
++++ b/tomviz/pipeline/sinks/SliceSink.cxx
+@@ -822,16 +822,19 @@ QWidget* SliceSink::createSinkPropertiesWidget(QWidget* parent)
+   formLayout->addRow("Direction", dirCombo);
+ 
+   // --- Slice slider ---
++  // The slider shows slices numbered from 1, like the rest of Tomviz's UI;
++  // m_slice, state files and linked views keep the 0-based index.
++  constexpr int kFirstSliceNumber = 1;
+   auto* sliceSlider = new IntSliderWidget(true, widget);
+   sliceSlider->setLineEditWidth(50);
+   sliceSlider->setPageStep(1);
+-  sliceSlider->setMinimum(0);
++  sliceSlider->setMinimum(kFirstSliceNumber);
+   {
+     int ms = maxSlice();
+     if (ms >= 0) {
+-      sliceSlider->setMaximum(ms);
++      sliceSlider->setMaximum(ms + kFirstSliceNumber);
+     }
+-    int s = slice();
++    int s = slice() + kFirstSliceNumber;
+     if (s < sliceSlider->minimum()) {
+       s = sliceSlider->minimum();
+     } else if (s > sliceSlider->maximum()) {
+@@ -862,11 +865,11 @@ QWidget* SliceSink::createSinkPropertiesWidget(QWidget* parent)
+   });
+   // valueEdited fires on release / text commit → full-quality render
+   connect(sliceSlider, &IntSliderWidget::valueEdited,
+-          [this](int v) { setSlice(v); });
++          [this](int v) { setSlice(v - kFirstSliceNumber); });
+   // valueChanged fires on every drag tick → fast interactive render
+   connect(sliceSlider, &IntSliderWidget::valueChanged,
+           [this](int v) {
+-            m_slice = v;
++            m_slice = v - kFirstSliceNumber;
+             if (m_widget && isOrtho()) {
+               int axis = directionAxis();
+               m_slice = qBound(0, m_slice, m_dims[axis] - 1);
+@@ -1043,10 +1046,11 @@ QWidget* SliceSink::createSinkPropertiesWidget(QWidget* parent)
+             }
+             if (isOrthoDir) {
+               int ms = maxSlice();
+-              sliceSlider->setMinimum(0);
+-              sliceSlider->setMaximum(ms >= 0 ? ms : 0);
++              sliceSlider->setMinimum(kFirstSliceNumber);
++              sliceSlider->setMaximum((ms >= 0 ? ms : 0) + kFirstSliceNumber);
+               thickSpin->setMaximum(ms > 0 ? ms : 999);
+-              sliceSlider->setValue(slice() >= 0 ? slice() : 0);
++              sliceSlider->setValue((slice() >= 0 ? slice() : 0) +
++                                    kFirstSliceNumber);
+             }
+           });
+ 
+@@ -1068,15 +1072,16 @@ QWidget* SliceSink::createSinkPropertiesWidget(QWidget* parent)
+             }
+             if (isOrthoDir) {
+               int ms = maxSlice();
+-              sliceSlider->setMinimum(0);
+-              sliceSlider->setMaximum(ms >= 0 ? ms : 0);
++              sliceSlider->setMinimum(kFirstSliceNumber);
++              sliceSlider->setMaximum((ms >= 0 ? ms : 0) + kFirstSliceNumber);
+               thickSpin->setMaximum(ms > 0 ? ms : 999);
+-              sliceSlider->setValue(slice() >= 0 ? slice() : 0);
++              sliceSlider->setValue((slice() >= 0 ? slice() : 0) +
++                                    kFirstSliceNumber);
+             }
+           });
+   connect(this, &SliceSink::sliceChanged, widget, [sliceSlider](int s) {
+     QSignalBlocker blocker(sliceSlider);
+-    sliceSlider->setValue(s);
++    sliceSlider->setValue(s + kFirstSliceNumber);
+   });
+ 
+   // Update point/normal text inputs when the plane is dragged in the 3D view

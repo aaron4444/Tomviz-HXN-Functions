@@ -9,6 +9,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | AlignTomographyStack | wraps `align_tomography_stack` (translation / event_affine / event_full_affine) |
 | ResampleSavedTransforms | applies saved transforms (.npy) to a stack |
 | NormalizeFrameSums | equalizes per-frame sums |
+| MLLStageFix | rescales projections for the X/Z piezo calibration and angle offset (scan switches piezo at 45 deg); refit each cycle with the Scan button (needs `tomviz_build/hxn-widgets.patch`; same correction as MLLStageCorrection, so use only one) or `scan_stage_parameters()`; runs in Tomviz's own Python |
 | SinogramMetrics | alignment quality metrics (pass-through) |
 | AlignCoMCrossCorrelation | GENFIRE-style pre-alignment (CoM + cross-correlation) |
 | GenfireAngularRefinement | reconstruct-reproject-NCC angle/shift refinement (angles off by default) |

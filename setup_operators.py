@@ -32,6 +32,7 @@ OPERATORS = {
     },
     'alignment': {
         'MLLStageCorrection': None,
+        'MLLStageFix': None,
         'AlignCoMCrossCorrelation': 'tomobar',
         'AlignTomographyStack': 'tomobar',
         'ResampleSavedTransforms': 'tomobar',
