@@ -120,9 +120,9 @@ above after editing an original.
 - **ReconstructPFITRE:** rho defaults to 300, which gave clean results on the chip Cu stack;
   25 did not converge there. Lower it for few angles. **PFITRE, slice by slice**
   and **PFITRE center test** use the same rho. The first does the whole dataset unless
-  you set the first and last slice, counted from 0. Its projector needs CuPy, which
-  `envs/pfitre` does not include yet; without it the projector runs on the CPU, and
-  the 140 x 200 pixel chip Cu stack took 19 minutes.
+  you set the first and last slice, counted from 0. Its projector needs CuPy,
+  now part of `envs/pfitre` (rerun `pixi install` there after a pull). The 140 x 200 pixel
+  chip Cu stack takes about a minute with it and took 19 minutes on the CPU.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and

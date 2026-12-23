@@ -22,6 +22,7 @@ mpmath = ">=1.4.0,<2"
 opencv = ">=4.13.0,<5"
 tiled = ">=0.2.11,<0.3"
 scipy = "<1.16"
+cupy = "14.1.*"
 
 [feature.pfitre]
 channels = ["nvidia", "astra-toolbox", "conda-forge"]
