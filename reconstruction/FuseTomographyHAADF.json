@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 2,
+  "name": "FuseTomographyHAADF",
+  "label": "3.9b Reconstruction: 3D Fusion of EDS & HAADF (EM)",
+  "description": "Reconstructs all EDS or EELS elements together so that they also reproduce the HAADF tilt series (fused multi-modal tomography). Both must be aligned to the same axis; HAADF may have many more tilts.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    },
+    {
+      "name": "haadf",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Elements",
+      "description": "Include every element that contributes to the image.",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "influence",
+      "label": "Influence of the HAADF images",
+      "description": "0 ignores it, 1 is its statistical weight. Too much gives elements signal from material that has no map (their total rises).",
+      "type": "double",
+      "default": 0.3,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "smoothing",
+      "label": "Smoothing strength (3D TV; 1 = noise level)",
+      "type": "double",
+      "default": 1.5,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations",
+      "type": "int",
+      "default": 150,
+      "minimum": 10,
+      "maximum": 5000
+    },
+    {
+      "name": "gamma",
+      "label": "Power of the HAADF model (-1 = automatic)",
+      "description": "HAADF is taken as projections of a weighted sum of element ^ power. The original papers use about 1.6.",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 3.0,
+      "precision": 2
+    },
+    {
+      "name": "max_shift",
+      "label": "Largest shift (pixels)",
+      "description": "Corrects small remaining shifts between the HAADF images and the maps. 0 trusts the alignment.",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 20.0,
+      "precision": 1
+    },
+    {
+      "name": "blur",
+      "label": "Blur of the maps in pixels",
+      "description": "Gaussian sigma. Removed during the reconstruction; leave 0 for deconvolved maps.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "axis_file",
+      "label": "Axis file (blank = values below)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "rotation_center",
+      "label": "Rotation center (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 4
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -45.0,
+      "maximum": 45.0,
+      "precision": 4
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Axis reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 2
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ],
+    "actions": [
+      {
+        "name": "match",
+        "label": "Check the match",
+        "description": "Do the volumes reproduce the HAADF images? Do this first."
+      },
+      {
+        "name": "suggest",
+        "label": "Suggest settings",
+        "description": "Finds the settings that best predict tilts left out of the reconstruction, and tells whether the HAADF images helps."
+      },
+      {
+        "name": "influences",
+        "label": "Compare influence",
+        "description": "The active element with less and more influence of the HAADF images."
+      },
+      {
+        "name": "elements",
+        "label": "Preview current settings",
+        "description": "Every element with and without fusion."
+      }
+    ]
+  }
+}

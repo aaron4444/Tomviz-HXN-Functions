@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "frame",
+        "label": "Projection (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      },
+      {
+        "name": "percent",
+        "label": "Trial: pixels scanned (%)",
+        "type": "double",
+        "default": 25.0,
+        "minimum": 1.0,
+        "maximum": 90.0,
+        "precision": 1
+      },
+      {
+        "name": "pattern",
+        "label": "Trial: scan pattern",
+        "type": "enumeration",
+        "default": 0,
+        "options": [
+          {
+            "Random pixels": 0
+          },
+          {
+            "Row hopping (fast scan)": 1
+          },
+          {
+            "Every few rows": 2
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": "Restores this projection."
+      },
+      {
+        "name": "trial",
+        "label": "Try a sparse scan",
+        "description": "Leaves out pixels of this complete projection and restores them, to show what a sparse scan would give."
+      },
+      {
+        "name": "percents",
+        "label": "How sparse can it be?",
+        "description": "The active element from 50, 25, 12.5 and 6 percent of the pixels."
+      }
+    ]
+  },
+  "name": "SparseInpainting",
+  "label": "1.9a Pre-processing: Sparse Inpainting (dictionary learning)",
+  "description": "Fills in maps of which only some pixels were scanned, and denoises them, by learning small patterns from the data itself (BPFA, as used for sub-sampled electron microscopy). Nothing is trained in advance. The panel also shows how sparse a scan could be.",
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Elements",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "use_guide",
+      "label": "Use the phase or HAADF image as guide",
+      "description": "Uses the array \"Phase_on_maps\" or \"HAADF_on_maps\", which the fusion operators add, or one with phase or HAADF in its name.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "patch_size",
+      "label": "Patch size (pixels)",
+      "description": "Larger patches bridge larger gaps and are slower.",
+      "type": "int",
+      "default": 12,
+      "minimum": 4,
+      "maximum": 32
+    },
+    {
+      "name": "patterns",
+      "label": "Number of patterns",
+      "type": "int",
+      "default": 96,
+      "minimum": 8,
+      "maximum": 512
+    },
+    {
+      "name": "sweeps",
+      "label": "Learning sweeps",
+      "type": "int",
+      "default": 40,
+      "minimum": 8,
+      "maximum": 1000
+    },
+    {
+      "name": "keep_measured",
+      "label": "Leave measured pixels as they are",
+      "description": "Off: they are denoised as well.",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "mask_array",
+      "label": "Array with the measured pixels (blank = automatic)",
+      "description": "Above 0 where a pixel was measured; \"all\" = every pixel. Automatic: pixels that are not a number, or, if there are gaps in the bright parts, those that are zero in all elements.",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

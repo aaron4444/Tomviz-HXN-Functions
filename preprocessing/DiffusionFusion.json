@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 2,
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "frame",
+        "label": "Projection (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      },
+      {
+        "name": "percent",
+        "label": "Trial: pixels scanned (%)",
+        "type": "double",
+        "default": 25.0,
+        "minimum": 1.0,
+        "maximum": 90.0,
+        "precision": 1
+      },
+      {
+        "name": "pattern",
+        "label": "Trial: scan pattern",
+        "type": "enumeration",
+        "default": 0,
+        "options": [
+          {
+            "Random pixels": 0
+          },
+          {
+            "Row hopping (fast scan)": 1
+          },
+          {
+            "Every few rows": 2
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": "Restores this projection."
+      },
+      {
+        "name": "trial",
+        "label": "Try a sparse scan",
+        "description": "Leaves out pixels of this complete projection and restores them, to show what a sparse scan would give."
+      },
+      {
+        "name": "percents",
+        "label": "How sparse can it be?",
+        "description": "The active element from 50, 25, 12.5 and 6 percent of the pixels."
+      }
+    ]
+  },
+  "name": "DiffusionFusion",
+  "label": "1.9b Pre-processing: Diffusion Inpainting & Fusion (AI, experimental)",
+  "description": "EXPERIMENTAL. Restores and sharpens sparse or noisy element maps with a diffusion model that uses the phase or HAADF image. It draws several possible maps: their mean is the result, their spread the uncertainty. What it adds between measured pixels is an educated guess: check it against the uncertainty and the trial of a sparse scan.",
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Elements",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "use_guide",
+      "label": "Use the phase or HAADF image as guide",
+      "description": "Uses the array \"Phase_on_maps\" or \"HAADF_on_maps\", which the fusion operators add, or one with phase or HAADF in its name.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "samples",
+      "label": "Maps to average",
+      "description": "More are less random and give a better uncertainty, but take longer.",
+      "type": "int",
+      "default": 32,
+      "minimum": 1,
+      "maximum": 64
+    },
+    {
+      "name": "steps",
+      "label": "Diffusion steps",
+      "type": "int",
+      "default": 12,
+      "minimum": 4,
+      "maximum": 100
+    },
+    {
+      "name": "keep_measured",
+      "label": "Leave measured pixels as they are",
+      "description": "Off: they are denoised as well.",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "save_uncertainty",
+      "label": "Add the uncertainty maps",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "mask_array",
+      "label": "Array with the measured pixels (blank = automatic)",
+      "description": "Above 0 where a pixel was measured; \"all\" = every pixel. Automatic: pixels that are not a number, or, if there are gaps in the bright parts, those that are zero in all elements.",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "name": "model_dir",
+      "label": "Folder with fusion_diffusion.pth",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

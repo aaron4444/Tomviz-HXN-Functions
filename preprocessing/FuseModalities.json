@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "name": "FuseModalities",
   "label": "1.7 Pre-processing: Fuse XRF, Phase & Probe",
-  "description": "Deconvolves element maps with the measured probe and sharpens them with the ptychography phase of the same scans, each element as much as it stands. Connect the maps, the ptychography object and the probe, before alignment. Includes Probe Deconvolution: do not use both.",
+  "description": "Deconvolves element maps with the measured probe and sharpens them with the ptychography phase of the same scans, each element as much as it stands. Connect the maps, the ptychography object and the probe, before alignment. The phase is added as an array, for 3D fusion and inpainting. Includes Probe Deconvolution: do not use both.",
   "supportsCancel": true,
   "widget": "OperatorPreviewWidget",
   "inputs": [
@@ -83,6 +83,13 @@
       "minimum": 0.0,
       "maximum": 50.0,
       "precision": 1
+    },
+    {
+      "name": "fuse_maps",
+      "label": "Fuse the maps",
+      "description": "Off: the maps stay as measured, and only the phase is added on their pixels (\"Phase_on_maps\"). Use this before 3D fusion or inpainting.",
+      "type": "bool",
+      "default": true
     },
     {
       "name": "code_dir",

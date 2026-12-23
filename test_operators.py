@@ -2,6 +2,8 @@
 
 Run setup_operators.py first, then use the ToMoBAR env's Python, from envs/tomobar:
     pixi run python ../../test_operators.py
+The diffusion operator runs in the PFITRE env, and is tested from envs/pfitre:
+    pixi run python ../../test_operators.py diffusion
 It shows that each operator loads and runs with default parameters and returns
 finite data. It does not judge alignment or reconstruction quality.
 """
@@ -315,13 +317,196 @@ def check_fusion():
         assert 'Settings per element' in str(exc)
 
 
+def em_inputs():
+    """Three elements in 3D; EDS at 13 tilts with few counts, HAADF at 47 tilts."""
+    from gpu_projector import GpuTiltedAxisProjector
+    rng = np.random.default_rng(3)
+    nz, n = 32, 64
+    z, y, x = np.mgrid[:nz, :n, :n]
+    truth = np.zeros((3, nz, n, n), np.float32)
+    for t, value, count in zip(truth, (1., .35, .12), (6, 5, 5)):
+        for _ in range(count):
+            c, r = rng.uniform(.28, .72, 3) * (nz, n, n), rng.uniform(4, 9)
+            t[(z - c[0])**2 + (y - c[1])**2 + (x - c[2])**2 < r * r] = value
+    names, data = ('Au', 'Cu', 'Si'), []
+    for angles, volumes in ((np.linspace(-72, 72, 13), truth),
+                            (np.linspace(-69, 69, 47), [(truth.T * (.2, .9, 2.)).T.sum(0)])):
+        A = GpuTiltedAxisProjector((nz, n), angles)
+        images = [A.forward(A.xp.asarray(v, np.float32)).get() for v in volumes]
+        images = [rng.poisson(3 * i) / 3 if len(volumes) == 3 else
+                  5 + i + rng.normal(0, .02 * i.std(), i.shape) for i in images]
+        d = Dataset({k: np.asfortranarray(np.float32(i).transpose(1, 2, 0))
+                     for k, i in zip(names if len(volumes) == 3 else ('Intensity',), images)},
+                    'Au' if len(volumes) == 3 else 'Intensity')
+        d.tilt_angles, d.spacing = angles, (2., 2., 1.)
+        data.append(d)
+    return truth, dict(volume=data[0], haadf=data[1])
+
+
+def _node(name, inputs, **values):
+    module = load_script(name)
+    spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
+    cls = next(c for c in vars(module).values() if isinstance(c, type) and hasattr(c, 'transform'))
+    node = cls()
+    node._execution_context = values.pop('context', None) or ExecutionContext()
+    defaults = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
+    out = node.transform(inputs, **{**defaults, **values})
+    return out and out['volume']
+
+
+def check_fusion_haadf():
+    """HAADF must improve EDS maps in 2D and EDS volumes in 3D, and keep the amounts."""
+    truth, inputs = em_inputs()
+    error = lambda d, t: np.array([np.linalg.norm(d.scalars(n) - v) / np.linalg.norm(v)
+                                   for n, v in zip(('Au', 'Cu', 'Si'), t)])
+    fused = _node('FuseTomographyHAADF', inputs, iterations=90)
+    alone = _node('FuseTomographyHAADF', inputs, iterations=90, influence=0.)
+    print('  3D error: EDS alone %s, fused %s' % (error(alone, truth).round(2),
+                                                  error(fused, truth).round(2)))
+    assert (error(fused, truth) < 0.92 * error(alone, truth)).all()
+    total = [fused.scalars(n).sum() / t.sum() for n, t in zip(('Au', 'Cu', 'Si'), truth)]
+    assert np.allclose(total, 1, atol=0.08), total
+    assert _node('FuseTomographyHAADF', inputs, context=CanceledAfter(20)) is None, 'cancel'
+
+    # 2D: a HAADF image on the grid of the maps, found by its tilt angle.
+    from gpu_projector import GpuTiltedAxisProjector
+    A = GpuTiltedAxisProjector(truth.shape[1:3], inputs['volume'].tilt_angles)
+    ideal = [A.forward(A.xp.asarray(t)).get().transpose(1, 2, 0) for t in truth]
+    haadf = 5 + sum(w * i for w, i in zip((.2, .9, 2.), ideal))
+    image = Dataset({'HAADF': np.asfortranarray(np.float32(haadf[:, :, ::-1]))}, 'HAADF')
+    image.tilt_angles, image.spacing = inputs['volume'].tilt_angles[::-1] + .2, (2., 2., 1.)
+    out = _node('FuseHAADF', dict(volume=inputs['volume'], haadf=image))
+    sharp = _node('FuseHAADF', dict(volume=inputs['volume'], haadf=image), influence=0.)
+    print('  2D error: measured %s, deconvolved %s, fused %s' % tuple(
+        error(d, ideal).round(2) for d in (inputs['volume'], sharp, out)))
+    assert (error(out, ideal) < 0.85 * error(sharp, ideal)).all()
+    assert 'HAADF_on_maps' in out.scalars_names
+    only = _node('FuseHAADF', dict(volume=inputs['volume'], haadf=image), fuse_maps=False)
+    assert np.allclose(only.scalars('Cu'), inputs['volume'].scalars('Cu'))
+
+
+def sparse_inputs():
+    """Maps of which 20% of the pixels were scanned, with a complete phase image."""
+    from sparse_inpainting import sampling_mask
+    truth, noisy, inputs = fusion_inputs()
+    data = inputs['volume'].empty_copy()
+    keep = np.stack([sampling_mask(noisy.shape[2:], .2, k % 3, k) for k in range(4)])
+    phase = .002 * truth[0] + .02 * truth[1]
+    for n, a in (('Au_L', noisy[0] * keep), ('Ag_L', noisy[1] * keep), ('Phase_on_maps', phase),
+                 ('Scanned', keep)):
+        data.set_scalars(n, np.asfortranarray(np.float32(a).transpose(2, 1, 0)))
+    data.active_name = 'Au_L'
+    data.tilt_angles, data.scan_ids = np.arange(4.), np.arange(4)
+    return truth, noisy, keep, data
+
+
+def check_inpainting():
+    """Dictionary learning must beat a local mean, and the guide must help."""
+    from scipy.ndimage import gaussian_filter
+    from sparse_inpainting import PATTERNS, fill, find_mask, inpaint, sampling_mask
+    for k in range(len(PATTERNS)):
+        assert abs(sampling_mask((200, 180), .25, k).mean() - .25) < .02, PATTERNS[k]
+    truth, noisy, keep, data = sparse_inputs()
+    assert find_mask(noisy).all()
+    goal = np.stack([gaussian_filter(t, (0, 2, 2)) for t in truth])
+    maps = noisy * keep
+
+    def error(x):
+        return [np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip(x, goal)]
+    get = lambda d: np.stack([d.scalars(n).transpose(2, 1, 0) for n in ('Au_L', 'Ag_L')])
+    mean, alone, guided = error(fill(maps, keep)), error(get(_node(
+        'SparseInpainting', {'volume': data}, mask_array='Scanned', use_guide=False))), error(get(_node(
+            'SparseInpainting', {'volume': data}, mask_array='Scanned')))
+    print('  error: local mean %s, no guide %s, guided %s' % tuple(
+        np.round(e, 2) for e in (mean, alone, guided)))
+    assert guided[0] < 0.8 * mean[0] and guided[1] < mean[1] and guided[0] < alone[0]
+    # A regular scan and a very sparse one: patterns must not be invented in the gaps.
+    for fraction, pattern in ((.5, 2), (.25, 2), (.04, 0)):
+        m = np.stack([sampling_mask(noisy.shape[2:], fraction, pattern, k) for k in range(4)])
+        some = error(inpaint(noisy * m, m, data.scalars('Phase_on_maps').transpose(2, 1, 0)))
+        rough = error(fill(noisy * m, m))
+        print('  %g%% %s: local mean %s, guided %s' % (
+            100 * fraction, PATTERNS[pattern], np.round(rough, 2), np.round(some, 2)))
+        # 4% of the pixels is too little for a weak element: there the mean is as good.
+        n = 1 if fraction < .1 else 2
+        assert (np.array(some) < 1.02 * np.array(rough))[:n].all(), PATTERNS[pattern]
+    kept = _node('SparseInpainting', {'volume': data}, mask_array='Scanned',
+                 keep_measured=True, sweeps=8)
+    assert np.allclose(get(kept)[0][keep], maps[0][keep]) and 'Phase_on_maps' in kept.scalars_names
+    assert _node('SparseInpainting', {'volume': data}, mask_array='Scanned',
+                 context=CanceledAfter(5)) is None, 'cancel'
+    # Scanned pixels without a count look like gaps: that must not be guessed.
+    try:
+        _node('SparseInpainting', {'volume': data})
+        raise AssertionError('a doubtful mask was accepted')
+    except ValueError as exc:
+        assert 'not clear which pixels' in str(exc)
+
+
+def check_diffusion():
+    """The diffusion model must beat the local mean, keep amounts, and know where it guesses.
+    It also removes the probe's blur, so it is compared with the sharp maps, and with the
+    blurred ones after blurring it.
+    Needs the PFITRE environment: pixi run python ../../test_operators.py diffusion"""
+    from scipy.ndimage import gaussian_filter
+    from sparse_inpainting import fill
+    truth, noisy, keep, data = sparse_inputs()
+    goal = np.stack([gaussian_filter(t, (0, 2, 2)) for t in truth])
+    names = ('Au_L', 'Ag_L')
+
+    def error(x, goal=truth):
+        return np.array([np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip(x, goal)])
+    out = _node('DiffusionFusion', {'volume': data}, mask_array='Scanned')
+    get = lambda suffix='': np.stack([out.scalars(n + suffix).transpose(2, 1, 0) for n in names])
+    result, spread = get(), get('_uncertainty')
+    rough = fill(noisy * keep, keep)
+    print('  error: local mean %s, diffusion %s' % (error(rough).round(2), error(result).round(2)))
+    assert (error(result) < 0.8 * error(rough)).all()
+    blurred = error([gaussian_filter(r, (0, 1.5, 1.5)) for r in result], goal)
+    print('  against blurred maps: local mean %s, diffusion blurred %s' % (
+        error(rough, goal).round(2), blurred.round(2)))
+    assert (blurred < error(rough, goal)).all()
+    total = result.sum((1, 2, 3)) / goal.sum((1, 2, 3))
+    assert np.allclose(total, 1, atol=0.1), total
+    off = np.abs(result - truth)
+    sure = spread < np.median(spread)
+    assert off[sure].mean() < 0.7 * off[~sure].mean(), 'the uncertainty says nothing'
+    # A guide that has nothing to do with the maps must do no harm.
+    wrong = data.scalars('Phase_on_maps')[::-1, ::-1].copy(order='F')
+    data.set_scalars('Phase_on_maps', wrong)
+    misled = _node('DiffusionFusion', {'volume': data}, mask_array='Scanned')
+    misled = error([misled.scalars(n).transpose(2, 1, 0) for n in names])
+    print('  with a wrong guide %s' % misled.round(2))
+    assert (misled < 1.1 * error(rough)).all()
+    assert _node('DiffusionFusion', {'volume': data}, mask_array='Scanned',
+                 context=CanceledAfter(5)) is None, 'cancel'
+    full = {'volume': fusion_inputs()[2]['volume']}
+    module = load_script('DiffusionFusion')
+    spec = json.loads((OPERATORS / 'DiffusionFusion.json').read_text(encoding='utf-8'))
+    values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
+    values.update(samples=2, steps=8)
+    controls = {c['name']: c['default'] for c in spec['preview']['controls']}
+    for action in ('current', 'trial', 'percents'):
+        images = []
+        module.preview(action, full, values, controls,
+                       lambda im, label, **k: images.append(im), lambda: None)
+        assert images and all(np.isfinite(i).all() for i in images), action
+
+
 def check_previews():
     """Every button of the panels must give images whose settings can be used."""
     _, _, two = deconvolution_inputs()
+    _, em = em_inputs()
+    same = Dataset({'HAADF': em['volume'].scalars('Au') + em['volume'].scalars('Cu')}, 'HAADF')
+    same.tilt_angles, same.spacing = em['volume'].tilt_angles, em['volume'].spacing
+    full = fusion_inputs()[2]['volume']
     for name, inputs, extra in (
             ('ReconstructToMoBAR', {'volume': tilt_series()}, {}),
             ('ProbeDeconvolution', two, dict(probe_pixel_size=5., iterations=5)),
-            ('FuseModalities', fusion_inputs()[2], {})):
+            ('FuseModalities', fusion_inputs()[2], {}),
+            ('FuseHAADF', dict(em, haadf=same), {}),
+            ('FuseTomographyHAADF', em, dict(iterations=30)),
+            ('SparseInpainting', {'volume': full}, dict(sweeps=8, patch_size=8))):
         spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
         values = {p['name']: p.get('default') for p in spec['parameters']}
         controls = {p['name']: p['default'] for p in spec['preview']['controls']}
@@ -424,7 +609,8 @@ def main():
                 failed.append('cancel ' + name)
     for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
-                  check_probe_deconvolution, check_fusion, check_previews, check_tester_window):
+                  check_probe_deconvolution, check_fusion, check_fusion_haadf,
+                  check_inpainting, check_previews, check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)
@@ -436,4 +622,8 @@ def main():
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['diffusion']:
+        sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+        check_diffusion()
+        sys.exit(print('PASS check_diffusion'))
     sys.exit(main())

@@ -61,6 +61,7 @@ By hand:
    | `sam3/` | `sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
    | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
    | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
+   | `fusion/` | `fusion_diffusion.pth` | trained for this repository on simulated maps: ask for it, or run `python tomo_recon/fusion_diffusion.py --out WEIGHTS/fusion` in the `pfitre` environment (the weights used here took about 4 hours in total, on one GPU) |
 
    The code folders are clones of [PFITRE](https://github.com/chonghangzhao/PFITRE),
    [NAFNet](https://github.com/megvii-research/NAFNet) and
@@ -132,6 +133,35 @@ above after editing an original.
   "Suggest settings", which hides half of the X-ray counts, predicts them, and uses the
   phase only for elements it helps. Keep an eye on "total": if it rises, material without a
   map of its own is being put into that element.
+- **Fusion for electron microscopy** (1.8) takes EDS or EELS maps and HAADF images instead.
+  The images may have finer pixels and more tilts than the maps; each map uses the image at
+  its own tilt angle. The whole HAADF signal is used, not only its fine detail,
+  because its brightness follows the material. The power of the intensities is found from the data.
+- **3D fusion** (3.9a X-ray, 3.9b EM) reconstructs all elements at once and requires that
+  they also explain the phase or HAADF projections. It is meant for few or weak map tilts
+  with many image tilts; with 181 good tilts of both it changes next to nothing.
+  1. Run 1.7 or 1.8 with "Fuse the maps" unticked. This only adds the image, on the grid of
+     the maps, as the array `Phase_on_maps` or `HAADF_on_maps`.
+  2. Align (2.4, all channels together) and find the axis (2.7).
+  3. Run 3.9a with that axis file. For 3.9b the HAADF tilt series is a second input, already
+     aligned to the maps and on the same pixels.
+- **Sparse inpainting** (1.9a) completes maps of which only some pixels were scanned. It
+  learns small patterns from the data itself (BPFA dictionary learning, Zhou et al. 2012,
+  used for electron microscopy by Stevens et al. 2014). Run 1.7 or 1.8 as above first and
+  the phase or HAADF guides it. "Try a sparse scan" hides pixels of a complete map to show how
+  sparse the next scan could be. Below about 10% weak elements are no better than a local
+  mean. The guide can harm an element that the phase does not show: compare without it.
+  Mark pixels that were not scanned as NaN, or name an array that is 1 where the beam was.
+  A scanned pixel without a count is not a gap.
+- **Diffusion inpainting** (1.9b, experimental) does the same with a neural network that was
+  trained only on simulated maps. Unlike 1.9a it also sharpens: it tries to remove the blur of
+  the probe. On a phantom it came closer to the sharp truth than 1.9a. On real maps the
+  sharpening cannot be checked; blurred again, it was level with 1.9a on the chip and slightly
+  behind on most AuAg elements. Do not run Probe Deconvolution as well.
+  It is slow: 181 tilts with 4 or 5 elements take about 1.5 to 4 hours at 32 maps.
+  It proposes several complete maps; the result is their mean, and their
+  spread is saved as an uncertainty. What it draws in a gap is an educated guess, so do not
+  measure anything there that the uncertainty does not support.
 - **ToMoBAR centre.** (`tomobar_slab2` only) Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
   from Find Rotation Axis.
 - **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.

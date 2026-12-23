@@ -9,7 +9,7 @@ projection it finds nonnegative maps x_i (one per element) that minimize
   + influence * huber( F(sum_i w_i x_i - phase) / s )   the phase, fine detail only
   + smoothing * sum_i TV(x_i) / noise_i
 
-- Phase adds up linearly along the beam, so there is no exponent as for HAADF.
+- Phase adds up linearly along the beam. For HAADF the sum is that of w_i x_i ** gamma.
 - w_i are fitted to the data. s is what that fit leaves over, so a phase that the maps
   explain badly has little influence on them.
 - F removes the smooth part, which ptychography often loses.
@@ -86,9 +86,21 @@ class _GaussBlur:
     back = blur
 
 
-def _fine(xp, a, mask):
-    """Without the smooth part, using only pixels where the phase was measured."""
-    return (a - _gauss(xp, a, SMOOTH)) * mask
+def _fine(xp, a, mask, width=SMOOTH):
+    """Without the smooth part, using only pixels where the phase was measured.
+
+    width None: only the mean is removed, for images whose smooth part can be trusted."""
+    if width is None:
+        weight = xp.broadcast_to(mask, a.shape)
+        mean = (a * weight).sum((-2, -1), keepdims=True) / xp.maximum(
+            weight.sum((-2, -1), keepdims=True), 1)
+        return (a - mean) * mask
+    return (a - _gauss(xp, a, width)) * mask
+
+
+def _power(xp, a, gamma):
+    """a ** gamma of nonnegative values, quick and unchanged for gamma 1."""
+    return a if gamma == 1 else xp.maximum(a, 0) ** gamma
 
 
 def resample_phase(phase, pixel, shape, target):
@@ -141,29 +153,37 @@ def _find_shift(moving, fixed, limit):
 class Match:
     """How the phase relates to the maps: shifts, weights, blur and misfit."""
 
-    def __init__(self, weights, sign, sigma, explained, shifts, correlation, blur, failed):
+    def __init__(self, weights, sign, sigma, explained, shifts, correlation, blur, failed,
+                 gamma=1.0, width=SMOOTH):
         self.weights, self.sign, self.sigma = weights, sign, sigma
         self.explained, self.shifts = explained, shifts
         self.correlation, self.blur = correlation, blur
         self.failed = failed        # frames whose phase does not look like the maps
+        self.gamma, self.width = gamma, width
 
 
-def _fit(maps, phase, mask, blur):
+def _fit(maps, phase, mask, blur, width=SMOOTH):
     """Nonnegative weights so that sum(w_i maps_i) has the fine detail of the phase."""
     from scipy.optimize import nnls
-    p = _fine(np, _gauss(np, phase, blur), mask)
-    columns = [_fine(np, m, mask).ravel() for m in maps]
+    p = _fine(np, _gauss(np, phase, blur), mask, width)
+    columns = [_fine(np, m, mask, width).ravel() for m in maps]
     norm = np.array([max(np.linalg.norm(c), 1e-30) for c in columns])
     w, rest = nnls(np.stack([c / n for c, n in zip(columns, norm)], 1).astype(float),
                    p.ravel().astype(float))
     return w / norm, 1 - rest ** 2 / max(float((p ** 2).sum()), 1e-30)
 
 
-def match(maps, phase, mask, max_shift=5.0, blur=-1.0, check=None):
+GAMMAS = (1.0, 1.25, 1.5, 1.75, 2.0)
+
+
+def match(maps, phase, mask, max_shift=5.0, blur=-1.0, check=None, gamma=1.0, width=SMOOTH,
+          sign=None):
     """Fit the phase to the maps (elements, frames, rows, columns), on the same grid.
 
     blur is the extra blur (Gaussian sigma, pixels) of the maps compared with the phase;
-    negative = find it. Returns a Match and the shifted, sign-corrected phase."""
+    negative = find it. gamma: the image is a sum of w_i x_i ** gamma, as in fused electron
+    tomography; None = find it. width: see _fine(). sign: 1 if the image is known to be
+    bright where material is. Returns a Match and the shifted, sign-corrected phase."""
     check = check or (lambda: None)
     maps, phase = np.asarray(maps, np.float32), np.asarray(phase, np.float32)
     noise = np.array([np.sqrt(np.mean(estimate_noise(m) ** 2)) for m in maps])
@@ -173,10 +193,11 @@ def match(maps, phase, mask, max_shift=5.0, blur=-1.0, check=None):
     # Phase conventions differ: material can be positive or negative.
     total = sum(maps[i] / noise[i] for i in use)
     guess = _gauss(np, total, 1.0)
-    start = _fine(np, _gauss(np, phase, 1.0), mask)
-    peak = [[_find_shift(s * q, _fine(np, g, mask), max_shift)[1]
-             for q, g in zip(start, guess)] for s in (1, -1)]
-    sign = 1 if np.mean(peak[0]) >= np.mean(peak[1]) else -1
+    if sign is None:
+        start = _fine(np, _gauss(np, phase, 1.0), mask, width)
+        peak = [[_find_shift(s * q, _fine(np, g, mask, width), max_shift)[1]
+                 for q, g in zip(start, guess)] for s in (1, -1)]
+        sign = 1 if np.mean(peak[0]) >= np.mean(peak[1]) else -1
     phase = sign * phase
     moved = phase
     pick = np.unique(np.linspace(0, len(phase) - 1, min(len(phase), 12)).astype(int))
@@ -185,22 +206,34 @@ def match(maps, phase, mask, max_shift=5.0, blur=-1.0, check=None):
     weights[use] = 1 / noise[use]
     shifts = np.zeros((len(phase), 2))
     corr = np.zeros(len(phase))
-    for _ in range(3):
+    g = gamma or 1.0
+
+    def powered(g):
+        # A power of noisy pixels is biased, so noise is reduced first.
+        return maps if g == 1 else _power(np, _gauss(np, maps, 1.0), g).astype(np.float32)
+
+    used = powered(g)
+    for step in range(3):
         check()
-        model = _fine(np, _gauss(np, np.tensordot(weights, maps, 1).astype(np.float32), 0.7), mask)
-        test = _fine(np, _gauss(np, phase, max(sigma_b, 0.7)), mask)
+        model = _fine(np, _gauss(np, np.tensordot(weights, used, 1).astype(np.float32), 0.7),
+                      mask, width)
+        test = _fine(np, _gauss(np, phase, max(sigma_b, 0.7)), mask, width)
         for i in range(len(phase)):
             shifts[i], corr[i] = _find_shift(test[i], model[i], max_shift)
         moved = np.stack([_shift(p, s) for p, s in zip(phase, shifts)])
         if blur < 0:
-            tries = [(_fit(maps[:, pick], moved[pick], mask, b)[1], b)
+            tries = [(_fit(used[:, pick], moved[pick], mask, b, width)[1], b)
                      for b in (0, 0.5, 1, 1.5, 2, 2.5)]
             sigma_b = max(tries)[1]
-        weights, explained = _fit(maps[:, pick], moved[pick], mask, sigma_b)
+        if gamma is None and step > 0:
+            g = max((_fit(powered(v)[:, pick], moved[pick], mask, sigma_b, width)[1], v)
+                    for v in GAMMAS)[1]
+            used = powered(g)
+        weights, explained = _fit(used[:, pick], moved[pick], mask, sigma_b, width)
         if not weights.any():
             break
-    model = np.tensordot(weights, maps, 1).astype(np.float32)
-    rest = _fine(np, model - _gauss(np, moved, sigma_b), mask)
+    model = np.tensordot(weights, used, 1).astype(np.float32)
+    rest = _fine(np, model - _gauss(np, moved, sigma_b), mask, width)
     inside = mask > 0
     sigma = np.array([1.4826 * np.median(np.abs(r[inside])) for r in rest])
     sigma = np.maximum(sigma, 0.2 * max(np.median(sigma), 1e-30))
@@ -208,7 +241,7 @@ def match(maps, phase, mask, max_shift=5.0, blur=-1.0, check=None):
     failed = corr < 0.5 * np.median(corr)
     sigma[failed] = 1e6 * sigma.max()
     return Match(weights, sign, sigma, float(explained), shifts, corr, float(sigma_b),
-                 np.where(failed)[0]), moved
+                 np.where(failed)[0], g, width), moved
 
 
 def fuse(maps, phase, mask, found, influence=1.0, smoothing=0.5, iterations=40, use_gpu=True,
@@ -235,9 +268,13 @@ def fuse(maps, phase, mask, found, influence=1.0, smoothing=0.5, iterations=40, 
         n = xp.asarray(level[:, s, None, None], xp.float32)
         d = xp.asarray(maps[:, s]) / n
         sigma = xp.asarray(found.sigma[s], xp.float32)[None, :, None, None]
-        a = xp.asarray(found.weights, xp.float32)[:, None, None, None] * n / sigma
+        gamma = found.gamma
+        a = xp.asarray(found.weights, xp.float32)[:, None, None, None] * n ** gamma / sigma
         target = xp.asarray(phase[s], xp.float32)[None] / sigma
-        a2 = (a * a).sum(0, keepdims=True)
+        # Steepest slope of the model, at the brightest pixels.
+        top = 1.3 * _gauss(xp, d, 1.0).max((2, 3), keepdims=True)
+        slope = a * gamma * _power(xp, top, gamma - 1) if gamma != 1 else a
+        a2 = (slope * slope).sum(0, keepdims=True)
         lipschitz = 1 + influence * float(a2.max()) * 1.2
         threshold = xp.full((ne * d.shape[1], 1, 1), smoothing / lipschitz, xp.float32)
         op = _GaussBlur(xp, found.blur) if kernels is None else \
@@ -248,9 +285,15 @@ def fuse(maps, phase, mask, found, influence=1.0, smoothing=0.5, iterations=40, 
             check()
             gradient = op.back(op.blur(z) - d)
             if influence > 0:
-                r = _fine(xp, (a * z).sum(0, keepdims=True) - target, m)
-                r = xp.clip(r, -2, 2) * m
-                gradient = gradient + influence * a * (r - _gauss(xp, r, SMOOTH))
+                r = _fine(xp, (a * _power(xp, z, gamma)).sum(0, keepdims=True) - target, m,
+                          found.width)
+                r = _fine(xp, xp.clip(r, -2, 2) * m, m, found.width) if found.width is None \
+                    else xp.clip(r, -2, 2) * m
+                if found.width is not None:
+                    r = r - _gauss(xp, r, found.width)
+                step = a if gamma == 1 else a * gamma * xp.minimum(
+                    _power(xp, z, gamma - 1), _power(xp, top, gamma - 1))
+                gradient = gradient + influence * step * r
             v = (z - gradient / lipschitz).astype(xp.float32)
             if smoothing > 0:
                 v = _tv_prox(xp, v.reshape(-1, h, w), threshold, INNER).reshape(v.shape)

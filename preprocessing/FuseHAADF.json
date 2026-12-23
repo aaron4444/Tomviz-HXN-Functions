@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 2,
+  "name": "FuseHAADF",
+  "label": "1.8 Pre-processing: Fuse EDS with HAADF (EM)",
+  "description": "Sharpens and denoises EDS or EELS element maps with the HAADF image of the same area, each element as much as it stands. Single images or tilt series; images are matched by tilt angle. The HAADF image is added as an array.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    },
+    {
+      "name": "haadf",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Elements",
+      "description": "Include every element that contributes to the image.",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "element_settings",
+      "label": "Settings per element",
+      "description": "Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. \"Suggest settings\" fills this in. Elements not listed use the two values below.",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "name": "influence",
+      "label": "Influence of the HAADF image (others)",
+      "description": "0 ignores it, 1 is its statistical weight. Too much gives elements signal from material that has no map (their total rises).",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "smoothing",
+      "label": "Smoothing strength (others; 1 = noise level)",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "gamma",
+      "label": "Power of the HAADF model (-1 = automatic)",
+      "description": "The HAADF image is taken as a weighted sum of map ^ power. 1 for thin samples; the original papers use about 1.6.",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 3.0,
+      "precision": 2
+    },
+    {
+      "name": "blur",
+      "label": "Blur of the maps in pixels (-1 = automatic)",
+      "description": "Gaussian sigma by which the maps are blurrier than the HAADF image.",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 10.0,
+      "precision": 2
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations",
+      "type": "int",
+      "default": 40,
+      "minimum": 1,
+      "maximum": 2000
+    },
+    {
+      "name": "max_shift",
+      "label": "Largest shift (pixels)",
+      "description": "The HAADF image is moved onto the maps by at most this much.",
+      "type": "double",
+      "default": 5.0,
+      "minimum": 0.0,
+      "maximum": 50.0,
+      "precision": 1
+    },
+    {
+      "name": "fuse_maps",
+      "label": "Fuse the maps",
+      "description": "Off: the maps stay as measured, and only the HAADF image is added on their pixels (\"HAADF_on_maps\"). Use this before inpainting.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "frame",
+        "label": "Projection (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ],
+    "actions": [
+      {
+        "name": "match",
+        "label": "Check the match",
+        "description": "Is the HAADF image a weighted sum of the maps? Do this first."
+      },
+      {
+        "name": "suggest",
+        "label": "Suggest settings",
+        "description": "Finds the best settings of every element on X-ray counts hidden from the fusion, and tells which ones the phase helps."
+      },
+      {
+        "name": "influences",
+        "label": "Compare influence",
+        "description": "The active element with less and more influence of the HAADF image."
+      },
+      {
+        "name": "elements",
+        "label": "Preview current settings",
+        "description": "Before and after for every element."
+      }
+    ]
+  }
+}

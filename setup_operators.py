@@ -28,6 +28,9 @@ OPERATORS = {
         'NormalizeFrameSums': 'tomobar',
         'ProbeDeconvolution': 'tomobar',
         'FuseModalities': 'tomobar',
+        'FuseHAADF': 'tomobar',
+        'SparseInpainting': 'tomobar',
+        'DiffusionFusion': 'pfitre',
         'NAFNetRestore': 'nafnet',
         'SCUNetDenoise': 'scunet',
         'transpose': None,
@@ -50,6 +53,8 @@ OPERATORS = {
         'PFITRE_2d_centers': 'pfitre',
         'tomobar_slab2': 'tomobar',
         'ReconstructToMoBAR': 'tomobar',
+        'FuseTomography': 'tomobar',
+        'FuseTomographyHAADF': 'tomobar',
     },
     'segmentation': {
         'mask_above_threshold': 'pfitre',
@@ -85,6 +90,7 @@ def main():
     code_paths = {}
     if args.weights_dir:
         weights = args.weights_dir.absolute()
+        defaults['model_dir'] = weights / 'fusion'
         defaults['ckpt'] = weights / 'sam3' / 'sam3.pt'
         defaults['weights_file'] = weights / 'pfitre' / 'ckpt_PFITRE.pth'
         code_paths[BEAMLINE_PFITRE + '/ckpt_PFITRE.pth'] = defaults['weights_file']

@@ -10,6 +10,11 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | ResampleSavedTransforms | applies saved transforms (.npy) to a stack |
 | NormalizeFrameSums | equalizes per-frame sums |
 | FuseModalities | deconvolves element maps with the probe and sharpens them with the ptychography phase (three inputs), after Schwartz et al., npj Comput. Mater. 8, 16 (2022); panel tests per element whether the phase helps |
+| FuseHAADF | the same for EDS or EELS maps and HAADF images (two inputs, matched by tilt angle), Gaussian blur and power of the intensities found from the data |
+| SparseInpainting | completes sparsely scanned maps by dictionary learning (own implementation of BPFA: Zhou et al., IEEE Trans. Image Process. 21, 130 (2012); Stevens et al., Microscopy 63, 41 (2014)), optionally guided by phase or HAADF |
+| DiffusionFusion | experimental: the same, and sharpens, with a conditional diffusion model (EDM: Karras et al., 2022) trained on simulated maps; also gives an uncertainty; needs torch and `fusion_diffusion.pth` |
+| FuseTomography | 3D fusion: reconstructs all elements at once so that they also explain the phase projections, after Schwartz et al., Nat. Commun. 15, 3555 (2024); tilted axis |
+| FuseTomographyHAADF | the same for EDS and a HAADF tilt series with its own tilt angles |
 | ProbeDeconvolution | sharpens and denoises maps with the measured ptychography probe (two inputs); TV or BM3D; panel suggests the strength (needs `tomviz_build/operator-preview-widget.patch`) |
 | MLLStageFix | rescales projections for the X/Z piezo calibration and angle offset (scan switches piezo at 45 deg); refit each cycle with the Scan button (needs `tomviz_build/hxn-widgets.patch`; same correction as MLLStageCorrection, so use only one) or `scan_stage_parameters()`; runs in Tomviz's own Python |
 | SinogramMetrics | alignment quality metrics (pass-through) |
