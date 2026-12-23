@@ -14,6 +14,7 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `tomo_recon/` | Python modules the operators import |
 | `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
+| `install.bat`, `install.sh` | Set up a new machine (both start `install.py`) |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
 | `test_operators.py` | Smoke test on synthetic data |
@@ -23,6 +24,14 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 
 Needs [pixi](https://pixi.sh) 0.87 or newer (older versions can't read the lock
 files), an NVIDIA GPU, and Tomviz 3.1.1.
+
+**On a new machine**, `install.bat` (Windows) or `sh install.sh` (Linux) does steps 1 and 2:
+it installs the environments with the exact tested versions, gets the model code, sets up
+the operators and tests the GPU. It keeps what is already there and lists what you must
+download yourself (most model weights). `--envs tomobar` installs only what most operators
+need, `--weights FOLDER` uses weights you have, `--check` only lists what is missing.
+
+By hand:
 
 1. Install the environments. Skip any you already have.
 
