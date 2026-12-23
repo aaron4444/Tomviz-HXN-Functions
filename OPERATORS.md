@@ -9,6 +9,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | AlignTomographyStack | wraps `align_tomography_stack` (translation / event_affine / event_full_affine) |
 | ResampleSavedTransforms | applies saved transforms (.npy) to a stack |
 | NormalizeFrameSums | equalizes per-frame sums |
+| FuseModalities | deconvolves element maps with the probe and sharpens them with the ptychography phase (three inputs), after Schwartz et al., npj Comput. Mater. 8, 16 (2022); panel tests per element whether the phase helps |
 | ProbeDeconvolution | sharpens and denoises maps with the measured ptychography probe (two inputs); TV or BM3D; panel suggests the strength (needs `tomviz_build/operator-preview-widget.patch`) |
 | MLLStageFix | rescales projections for the X/Z piezo calibration and angle offset (scan switches piezo at 45 deg); refit each cycle with the Scan button (needs `tomviz_build/hxn-widgets.patch`; same correction as MLLStageCorrection, so use only one) or `scan_stage_parameters()`; runs in Tomviz's own Python |
 | SinogramMetrics | alignment quality metrics (pass-through) |

@@ -27,6 +27,7 @@ OPERATORS = {
         'NormalizeProjections': None,
         'NormalizeFrameSums': 'tomobar',
         'ProbeDeconvolution': 'tomobar',
+        'FuseModalities': 'tomobar',
         'NAFNetRestore': 'nafnet',
         'SCUNetDenoise': 'scunet',
         'transpose': None,

@@ -242,12 +242,86 @@ def check_probe_deconvolution():
     assert np.linalg.norm(small - truth[0]) < 0.8 * before
 
 
+def fusion_inputs():
+    """A strong and a weak element, blurred by the probe, and a phase that has both, on a
+    finer grid, shifted, with the opposite sign and some material that has no map."""
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(1)
+    truth = np.zeros((2, 5, 90, 110), np.float32)                   # element, scan, y, x
+    hidden = np.zeros((5, 90, 110), np.float32)
+    for image, value, count in [(t, v, 8) for e, v in zip(truth, (40, 2)) for t in e] + [
+            (h, .04, 2) for h in hidden]:
+        for _ in range(count):
+            y, x, a, b = rng.integers(14, 76), rng.integers(14, 96), *rng.integers(3, 10, 2)
+            image[y - a:y + a, x - b:x + b] += value
+    noisy = rng.poisson([[gaussian_filter(t, 2) for t in e] for e in truth]).astype(np.float32)
+    maps = Dataset({n: np.asfortranarray(m.transpose(2, 1, 0))
+                    for n, m in zip(('Au_L', 'Ag_L'), noisy)}, 'Au_L')
+    maps.tilt_angles, maps.scan_ids = np.arange(-2., 3.), np.arange(5) + 10
+    maps.spacing = (10., 10., 1.)
+    phase = .002 * truth[0] + .02 * truth[1] + hidden + rng.normal(0, .005, hidden.shape)
+    phase = -np.roll(phase, (2, -1), (1, 2)).repeat(2, 1).repeat(2, 2)
+    order = [3, 0, 1, 4]                                            # scan 12 is missing
+    phase = Dataset({'Phase': np.asfortranarray(phase[order].transpose(2, 1, 0))}, 'Phase')
+    yy, xx = np.mgrid[:64, :64]
+    amplitude = np.exp(-((yy - 32)**2 + (xx - 32)**2) / (4 * 4.0**2))
+    probe = Dataset({'Amplitude': np.asfortranarray(np.stack([amplitude] * 4, 2))}, 'Amplitude')
+    for data, spacing in ((phase, 5.), (probe, 1.)):
+        data.scan_ids, data.spacing = np.array(order) + 10, (spacing, spacing, 1.)
+    return truth[:, [0, 1, 3, 4]], noisy[:, [0, 1, 3, 4]], dict(volume=maps, phase=phase, probe=probe)
+
+
+def check_fusion():
+    """The phase must improve both elements beyond deconvolution alone, keep the amount of
+    each, and settings per element must act on that element only."""
+    truth, noisy, inputs = fusion_inputs()
+    module = load_script('FuseModalities')
+    code_dir = str(Path(__file__).resolve().parent / 'tomo_recon')
+
+    def fuse(settings, context=None):
+        node = module.FuseModalities()
+        node._execution_context = context or ExecutionContext()
+        out = node.transform(inputs, element_settings=settings, code_dir=code_dir)
+        if out is None:
+            return None
+        out = out['volume']
+        assert list(out.scan_ids) == [10, 11, 13, 14] and list(out.tilt_angles) == [-2, -1, 1, 2]
+        return np.stack([out.scalars(n).transpose(2, 1, 0) for n in ('Au_L', 'Ag_L')])
+
+    def error(x):
+        return np.array([np.linalg.norm(a - b) / np.linalg.norm(b) for a, b in zip(x, truth)])
+
+    alone, fused = fuse('Au_L 0 0.5; Ag_L 0 0.5'), fuse('Au_L 0.1 0.5; Ag_L 0.1 0.5')
+    print('  error measured %s, deconvolved %s, fused %s' % tuple(
+        np.round(error(x), 2) for x in (noisy, alone, fused)))
+    assert (error(alone) < 0.8 * error(noisy)).all()
+    assert (error(fused) < 0.9 * error(alone)).all()
+    assert np.allclose(fused.sum((1, 2, 3)) / truth.sum((1, 2, 3)), 1, atol=0.08)
+    mixed = fuse('Au_L 0.1 0.5; Ag_L 0 0.5')
+    assert np.allclose(mixed[0], fused[0], atol=1e-3) and np.allclose(mixed[1], alone[1], atol=1e-3)
+    assert fuse('', CanceledAfter(20)) is None, 'cancel'
+    good = inputs['phase'].scalars('Phase').copy()
+    bad = good.copy()                                        # a failed frame, of scan 11
+    bad[:, :, 2] = np.random.default_rng(2).normal(0, .05, bad.shape[:2])
+    inputs['phase'].set_scalars('Phase', bad)
+    broken = fuse('Au_L 0.1 0.5; Ag_L 0.1 0.5')
+    inputs['phase'].set_scalars('Phase', good)
+    assert np.allclose(broken[:, 1], alone[:, 1], atol=0.02 * truth.max()), 'failed frame used'
+    assert (error(broken) < error(alone)).all()
+    try:
+        fuse('Ag_L strong')
+        raise AssertionError('wrong settings were accepted')
+    except ValueError as exc:
+        assert 'Settings per element' in str(exc)
+
+
 def check_previews():
-    """Every button of both panels must give images whose settings can be used."""
+    """Every button of the panels must give images whose settings can be used."""
     _, _, two = deconvolution_inputs()
     for name, inputs, extra in (
             ('ReconstructToMoBAR', {'volume': tilt_series()}, {}),
-            ('ProbeDeconvolution', two, dict(probe_pixel_size=5., iterations=5))):
+            ('ProbeDeconvolution', two, dict(probe_pixel_size=5., iterations=5)),
+            ('FuseModalities', fusion_inputs()[2], {})):
         spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
         values = {p['name']: p.get('default') for p in spec['parameters']}
         controls = {p['name']: p['default'] for p in spec['preview']['controls']}
@@ -350,7 +424,7 @@ def main():
                 failed.append('cancel ' + name)
     for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
-                  check_probe_deconvolution, check_previews, check_tester_window):
+                  check_probe_deconvolution, check_fusion, check_previews, check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)

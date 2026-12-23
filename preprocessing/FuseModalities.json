@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 2,
+  "name": "FuseModalities",
+  "label": "1.7 Pre-processing: Fuse XRF, Phase & Probe",
+  "description": "Deconvolves element maps with the measured probe and sharpens them with the ptychography phase of the same scans, each element as much as it stands. Connect the maps, the ptychography object and the probe, before alignment. Includes Probe Deconvolution: do not use both.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    },
+    {
+      "name": "phase",
+      "type": "ImageData"
+    },
+    {
+      "name": "probe",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Elements",
+      "description": "Include every element that contributes to the phase. Arrays that are not emission lines are ignored.",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "element_settings",
+      "label": "Settings per element",
+      "description": "Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. \"Suggest settings\" fills this in. Elements not listed use the two values below.",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "name": "influence",
+      "label": "Influence of the phase (others)",
+      "description": "0 ignores the phase, 1 is its statistical weight. Too much gives elements signal from material that has no map (their total rises).",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "smoothing",
+      "label": "Smoothing strength (others; 1 = noise level)",
+      "type": "double",
+      "default": 0.25,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "measured_probe",
+      "label": "Deconvolve with the measured probe",
+      "description": "Off: a Gaussian blur fitted to the data instead.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations",
+      "type": "int",
+      "default": 40,
+      "minimum": 1,
+      "maximum": 2000
+    },
+    {
+      "name": "max_shift",
+      "label": "Largest shift (pixels)",
+      "description": "The phase of every projection is moved onto the maps by at most this much.",
+      "type": "double",
+      "default": 5.0,
+      "minimum": 0.0,
+      "maximum": 50.0,
+      "precision": 1
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "frame",
+        "label": "Projection (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ],
+    "actions": [
+      {
+        "name": "match",
+        "label": "Check the match",
+        "description": "Is the phase a weighted sum of the maps? Do this first."
+      },
+      {
+        "name": "suggest",
+        "label": "Suggest settings",
+        "description": "Finds the best settings of every element on X-ray counts hidden from the fusion, and tells which ones the phase helps."
+      },
+      {
+        "name": "influences",
+        "label": "Compare influence",
+        "description": "The active element with less and more influence of the phase."
+      },
+      {
+        "name": "elements",
+        "label": "Preview current settings",
+        "description": "Before and after for every element."
+      }
+    ]
+  }
+}

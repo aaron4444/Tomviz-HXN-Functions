@@ -127,6 +127,11 @@ above after editing an original.
 - **Probe Deconvolution** (1.6) needs the maps and the ptychography probe. Enter the pixel
   size of the ptychography image, because probe files do not contain it. Then press
   "Suggest settings". "Misfit" near 1 is right, above it is too smooth, below it fits noise.
+- **Fusion** (1.7) needs the maps, the ptychography object and the probe, before alignment.
+  It includes Probe Deconvolution, so use one of them. "Check the match" first, then
+  "Suggest settings", which hides half of the X-ray counts, predicts them, and uses the
+  phase only for elements it helps. Keep an eye on "total": if it rises, material without a
+  map of its own is being put into that element.
 - **ToMoBAR centre.** (`tomobar_slab2` only) Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
   from Find Rotation Axis.
 - **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.
