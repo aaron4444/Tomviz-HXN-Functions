@@ -3,7 +3,7 @@ __pycache__/
 .pixi/
 # generated per machine by setup_operators.py
 local-operators/
-# data and model weights never belong here
+# data and other people's model weights never belong here
 *.tif
 *.tiff
 *.emd
@@ -11,5 +11,6 @@ local-operators/
 *.hdf5
 *.npy
 *.pth
+!weights/fusion/fusion_diffusion.pth
 *.zip
 *.pt

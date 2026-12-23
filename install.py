@@ -43,8 +43,6 @@ WEIGHTS = {
                'https://github.com/megvii-research/NAFNet (links in the README)'),
     'scunet': (['scunet_gray_15.pth', 'scunet_gray_25.pth', 'scunet_gray_50.pth',
                 'scunet_color_real_psnr.pth'], KAIR),
-    'fusion': (['fusion_diffusion.pth'],
-               'the authors of this repository, or train it (see the README)'),
 }
 WEIGHTS_FOLDER = {'sam': 'sam3'}
 
@@ -137,7 +135,6 @@ def main():
 
     print('\n== Weights in %s' % weights)
     wanted = [n for n in args.envs if n in WEIGHTS]
-    wanted += ['fusion'] if 'pfitre' in args.envs else []      # runs in that environment
     for name in wanted:
         files, page = WEIGHTS[name]
         folder = weights / WEIGHTS_FOLDER.get(name, name)

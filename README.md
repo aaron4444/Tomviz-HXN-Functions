@@ -61,7 +61,7 @@ By hand:
    | `sam3/` | `sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
    | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
    | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
-   | `fusion/` | `fusion_diffusion.pth` | trained for this repository on simulated maps: ask for it, or run `python tomo_recon/fusion_diffusion.py --out WEIGHTS/fusion` in the `pfitre` environment (the weights used here took about 4 hours in total, on one GPU) |
+   | none needed | `weights/fusion/fusion_diffusion.pth` | comes with this repository, trained on simulated maps. To train it again, run `python tomo_recon/fusion_diffusion.py --out weights/fusion` in the `pfitre` environment (the weights used here took about 4 hours in total, on one GPU) |
 
    The code folders are clones of [PFITRE](https://github.com/chonghangzhao/PFITRE),
    [NAFNet](https://github.com/megvii-research/NAFNet) and
@@ -207,4 +207,8 @@ above after editing an original.
 - **BRISQUE** scored clean chip slices worse than noisy ones. Do not use it alone to
   choose a method.
 
-This repository is public. Data, weights and archives are ignored by git; keep them out.
+This repository is public. Data, archives and weights are ignored by git; keep them out. The
+only exception is `weights/fusion/fusion_diffusion.pth`, which was trained here on simulated maps.
+
+End every commit message with the computer the work was done on: `Computer: Aaron-Desktop` or
+`Computer: BNL computer`.
