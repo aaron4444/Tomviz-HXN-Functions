@@ -101,7 +101,7 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, transforms_file='', interpolation=2,
+    def _run(self, inputs, rotation_axis=1, transforms_file='', interpolation=2,
              clip_nonnegative=True, normalize_sum=False,
              normalization_target='mean', replace_nonfinite=True,
              threads=2, code_dir='', align_all_channels=True):

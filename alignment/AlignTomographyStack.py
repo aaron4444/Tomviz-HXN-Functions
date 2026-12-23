@@ -125,7 +125,7 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, method=1, translation_strategy=0, events='',
+    def _run(self, inputs, rotation_axis=1, method=1, translation_strategy=0, events='',
              smooth_spacing=35, lags='1,2,4', registration_sigma=1.4,
              scale_threshold=0.015, shear_threshold=0.012, max_scale=0.08,
              max_shear=0.035, max_shift=60.0, interpolation=2,

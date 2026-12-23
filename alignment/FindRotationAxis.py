@@ -131,7 +131,7 @@ class FindRotationAxis(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, n_calibration_slices=10, calibration_rows='',
+    def _run(self, inputs, rotation_axis=1, n_calibration_slices=10, calibration_rows='',
              slice_half_width=2, center_guess=-1.0, search_radius=25.0,
              coarse_step=1.0, fine_step=0.2, max_recon_angles=60,
              agreement_tol=1.5, fit_tolerance=1.5, axis_reference_row=-1.0,

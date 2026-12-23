@@ -61,7 +61,7 @@ def _replace_active(ds, array, tilt_angles=None):
 
 
 class SinogramMetrics(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, edge_margin=10, sigma=1.0, code_dir='',
+    def transform(self, inputs, rotation_axis=1, edge_margin=10, sigma=1.0, code_dir='',
                   save_report=''):
         atn = _load_module(code_dir)
         key, ds = _first_input(inputs)

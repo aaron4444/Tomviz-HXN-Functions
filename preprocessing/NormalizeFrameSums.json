@@ -21,7 +21,7 @@
       "label": "Rotation axis lies along",
       "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
       "type": "enumeration",
-      "default": 0,
+      "default": 1,
       "options": [
         {
           "Array Y (vertical axis, TIFF-loaded stack)": 0

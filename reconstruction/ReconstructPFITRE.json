@@ -22,7 +22,7 @@
       "label": "Rotation axis lies along",
       "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
       "type": "enumeration",
-      "default": 0,
+      "default": 1,
       "options": [
         {
           "Array Y (vertical axis, TIFF-loaded stack)": 0
@@ -71,11 +71,11 @@
       "name": "rho",
       "label": "Regularization weight rho",
       "type": "double",
-      "default": 25.0,
+      "default": 300.0,
       "minimum": 0.001,
       "maximum": 100000.0,
       "precision": 3,
-      "description": "Higher = more pull toward the network output. The PFITRE demos use 20-50 for 2D slices; the data term grows with the number of angles, so scale rho up for many angles."
+      "description": "Higher = more pull toward the network output. The PFITRE demos use 20-50 for 2D slices; the data term grows with the number of angles, so scale rho up for many angles. On a 181-angle chip Cu stack 25 did not converge and 300 gave clean results."
     },
     {
       "name": "cg_iterations",

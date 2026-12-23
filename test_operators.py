@@ -29,7 +29,8 @@ ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSav
 
 
 def tilt_series(size=64, rows=48, jitter=1.0):
-    """(x, y, tilt) projections of a few blobs, with random frame shifts."""
+    """(x, y, tilt) projections of a few blobs, with random frame shifts.
+    The rotation axis is along array x, the operators' default."""
     z, y, x = np.mgrid[:rows, :size, :size].astype(np.float32)
     volume = np.zeros((rows, size, size), np.float32)
     for cz, cy, cx, r in ((16, 24, 38, 6), (30, 40, 28, 5), (24, 30, 24, 4)):
@@ -38,7 +39,7 @@ def tilt_series(size=64, rows=48, jitter=1.0):
     rng = np.random.default_rng(0)
     frames = [shift(rotate(volume, a, axes=(1, 2), reshape=False, order=1).sum(1),
                     rng.normal(0, jitter, 2), order=1) for a in angles]
-    series = np.asfortranarray(np.stack(frames).transpose(2, 1, 0))
+    series = np.asfortranarray(np.stack(frames).transpose(1, 2, 0))
     # 'copy' must stay identical to the active channel through every alignment.
     data = Dataset({'intensity': series, 'copy': series.copy(order='F')}, 'intensity')
     data.tilt_angles = angles
@@ -105,7 +106,7 @@ def check_tester_window():
         window.operator_box.findData(str(OPERATORS / 'ReconstructRESIRE.json')))
     window.form.set_values(dict(manual_axis=True, rotation_center=31.5))
     window.partial.setChecked(True)
-    window.ranges[2].setValue(16)
+    window.ranges[0].setValue(16)
     window.sweep.setChecked(True)
     window.sweep_name.setCurrentIndex(window.sweep_name.findData('n_iter'))
     window.sweep_values.setText('2, 4')
@@ -115,7 +116,7 @@ def check_tester_window():
         app.processEvents()
         time.sleep(0.01)
     assert [r.status for r in window.runs] == ['done', 'done'], [r.log for r in window.runs]
-    assert all(r.data.active_scalars.shape == (64, 32, 64) for r in window.runs)
+    assert all(r.data.active_scalars.shape == (32, 64, 64) for r in window.runs)
 
 
 def main():
@@ -144,8 +145,6 @@ def main():
             print('\n=====', name, flush=True)
             try:
                 data = tilt_series()
-                if name == 'tomobar_slab2':  # wants the rotation axis along array x
-                    data = run('transpose', data, axes='[1,0,2]')
                 result = run(name, data, **overrides)
                 out = result.active_scalars
                 if name in ALL_CHANNELS:

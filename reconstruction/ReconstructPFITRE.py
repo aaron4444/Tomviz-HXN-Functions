@@ -256,7 +256,7 @@ def _cg(op, b, x0, maxiter, tol, xp):
     return x, it, math.sqrt(rs) / bn
 
 
-def pfitre_admm(A, data, valid, prox, *, n_iter=10, rho=25.0, cg_iterations=15,
+def pfitre_admm(A, data, valid, prox, *, n_iter=10, rho=300.0, cg_iterations=15,
                 cg_tol=1e-5, positivity=True, post=None, initial=None, verbose=True,
                 on_iteration=None):
     """ADMM with a plug-in proximal operator.
@@ -352,8 +352,8 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, regularizer=0, pfitre_dir='',
-             weights_file='', n_iter=10, rho=25.0, cg_iterations=15, cg_tol=1e-5,
+    def _run(self, inputs, rotation_axis=1, regularizer=0, pfitre_dir='',
+             weights_file='', n_iter=10, rho=300.0, cg_iterations=15, cg_tol=1e-5,
              normalization=0, norm_quantile=0.02, mask_boundary=False,
              mask_ratio=0.95, apply_tv=False, tv_weight=200.0, positivity=True,
              output=0, batch_size=4, output_size=0, device=0, axis_file='',

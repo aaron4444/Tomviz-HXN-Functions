@@ -59,7 +59,7 @@ def _replace_active(ds, array, tilt_angles=None):
 
 
 class NormalizeFrameSums(tomviz.nodes.TransformNode):
-    def transform(self, inputs, rotation_axis=0, target='mean', code_dir=''):
+    def transform(self, inputs, rotation_axis=1, target='mean', code_dir=''):
         atn = _load_module(code_dir)
         key, ds = _first_input(inputs)
         arr = ds.active_scalars

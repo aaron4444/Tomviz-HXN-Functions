@@ -198,7 +198,7 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, align_vertical=True, align_horizontal=True,
+    def _run(self, inputs, rotation_axis=1, align_vertical=True, align_horizontal=True,
              max_vertical_shift=20.0, vertical_iterations=4,
              background='0', interpolation=2, clip_nonnegative=True,
              replace_nonfinite=True, threads=2, code_dir='',

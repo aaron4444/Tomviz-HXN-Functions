@@ -22,7 +22,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 
 ## Dependencies
 - The `tomo_recon` folder (tomography_workflow.py, find_rotation_center.py, recon_tomo_tv_tilted.py, align_tomography_normalized.py). Set every node's `code_dir` to it.
-- `rotation_axis` param: 0 = axis along array y (TIFF-loaded stacks, default), 1 = array x (tomviz convention).
+- `rotation_axis` param: 0 = axis along array y (TIFF-loaded stacks), 1 = array x (tomviz convention, HXN `.emd` files; default).
 - PFITRE: clone the repo, download `ckpt_PFITRE.pth` (README link), set `pfitre_dir` and `weights_file`.
 
 ## Testing (needs `pip install tomviz-pipeline==3.2.2`, tomviz/python, torch, torchvision)

@@ -101,8 +101,9 @@ above after editing an original.
 - **Rotation axis: check it for every dataset.** Compare the -90 and +90 degree frames.
   If one is the other flipped up-down, the axis is along array x; if flipped
   left-right, it is along array y. The HXN `.emd` stacks tested so far have it along x.
-  - Operators with a **Rotation axis lies along** setting default to array y, except MLL
-    Stage Correction. For those stacks, set it to **Array X** in every one.
+  - Operators with a **Rotation axis lies along** setting default to **Array X**.
+    If the axis is along y, as in a TIFF stack with a vertical axis, set it to
+    **Array Y** in every one.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
 - **ToMoBAR centre.** Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
@@ -112,8 +113,8 @@ above after editing an original.
 - **Tilt angles** must be set, one per projection. TIFF files don't carry them.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
   Reconstruct Tilted TV with the `rotation_axis.json` it wrote.
-- **ReconstructPFITRE:** the default rho of 25 did not converge on the chip Cu stack; 300
-  gave clean results there. `PFITRE_150` always reconstructs slice 108.
+- **ReconstructPFITRE:** rho defaults to 300, which gave clean results on the chip Cu stack;
+  25 did not converge there. Lower it for few angles. `PFITRE_150` always reconstructs slice 108.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and

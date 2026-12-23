@@ -133,7 +133,7 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, algorithm=0, n_iter=30, relaxation=0.5,
+    def _run(self, inputs, rotation_axis=1, algorithm=0, n_iter=30, relaxation=0.5,
              tv_weight=0.0001, tv_iterations=5, tv_step=0.05,
              positivity=True, output_size=0, device=0, axis_file='',
              manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,

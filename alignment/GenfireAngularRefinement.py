@@ -312,7 +312,7 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, binning=2, rounds=5, search_deg=3.0, step_deg=0.25,
+    def _run(self, inputs, rotation_axis=1, binning=2, rounds=5, search_deg=3.0, step_deg=0.25,
              max_shift=6.0, n_iter=5, relaxation=0.5, tv_weight=0.0001,
              tv_iterations=3, tv_step=0.05, refine_angles=False,
              refine_shifts=True, shift_only_rounds=2, device=0, axis_file='', manual_axis=False,

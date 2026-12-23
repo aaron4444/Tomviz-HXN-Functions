@@ -131,7 +131,7 @@ class ReconstructRESIRE(tomviz.nodes.TransformNode):
         if self.canceled:
             raise Canceled
 
-    def _run(self, inputs, rotation_axis=0, n_iter=150, step=2.0,
+    def _run(self, inputs, rotation_axis=1, n_iter=150, step=2.0,
              support_radius=0.0, positivity=True, output_size=0, device=0, axis_file='',
              manual_axis=False, rotation_center=-1.0, axis_tilt_deg=0.0,
              axis_reference_row=-1.0, transforms_file='', mask_margin=2.0,
