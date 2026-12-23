@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "AlignCoMCrossCorrelation",
-  "label": "GENFIRE-style Pre-alignment: xcorr + center of mass (HXN)",
+  "label": "2.3 Alignment: Pre-alignment (cross-correlation + center of mass)",
   "description": "Align along a VERTICAL tilt axis by cross-correlating rotation-invariant row profiles, and perpendicular to it by moving each projection's center of mass onto the cos/sin trajectory. Resamples original intensities once; angles unchanged.",
   "supportsCancel": true,
   "inputs": [

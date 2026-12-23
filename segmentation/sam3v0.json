@@ -1,7 +1,7 @@
 {
   "schemaVersion":2,
   "name": "sam3 seg",
-  "label": "sam3 seg",
+  "label": "4.2 Segmentation: SAM 3",
   "description": "segmentation of 3D data",
   "tomviz_pipeline_env": "/nsls2/data2/hxn/legacy/home/home/SYNAPS/hgoel1/sam3/.dev_env",
   "inputs": [{"name":"volume", "type":"ImageData"}],

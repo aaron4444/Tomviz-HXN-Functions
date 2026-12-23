@@ -1,6 +1,6 @@
 {
   "name": "MLLStageCorrection",
-  "label": "MLL Stage Scale and Angle Correction",
+  "label": "2.1 Alignment: MLL Stage Scale and Angle Correction",
   "description": "Corrects the size change where the MLL scan hands over between the X stage (near 0 degrees) and the Z stage (beyond +-45 degrees), and an offset of the tilt angle. Projections are stretched about their middle, perpendicular to the rotation axis, in every channel. Run it before alignment. Only the ratio of the two scales can be measured from the data.",
   "widget": "StageScalingWidget",
   "apply_to_each_array": false,

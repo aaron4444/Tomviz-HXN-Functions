@@ -1,6 +1,6 @@
 {
   "name": "NormalizeProjections",
-  "label": "Normalize Projections (background to 0, scale 0-1)",
+  "label": "1.1 Pre-processing: Normalize Projections (background to 0, scale 0-1)",
   "description": "Per projection, subtract the background (median of the top and bottom edge rows), clip negatives to 0, then divide the whole stack by one global percentile so it lies in about 0..1. Use before ToMoBAR or other iterative reconstructions.",
   "parameters": [
     { "name": "edge_rows", "label": "Background edge rows (top and bottom)", "type": "int", "default": 15, "minimum": 1 },

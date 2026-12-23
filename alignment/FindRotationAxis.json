@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "FindRotationAxis",
-  "label": "Find Rotation Axis: center + tilt (HXN)",
+  "label": "2.7 Alignment: Find Rotation Axis: center + tilt",
   "description": "Calibrate rotation center and detector-plane axis tilt from several detector rows (robust line fit) plus full-image opposite-angle refinement. Run on the aligned stack; data unchanged. Optionally saves rotation_axis.json for the reconstruction node.",
   "supportsCancel": true,
   "inputs": [

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "ReconstructRESIRE",
-  "label": "Reconstruct RESIRE, tilted axis (HXN)",
+  "label": "3.2 Reconstruction: RESIRE, tilted axis",
   "description": "RESIRE (Pham et al., Sci. Rep. 13, 5624, 2023): gradient descent on the projection mismatch in real space, with positivity and an optional support. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.",
   "supportsCancel": true,
   "inputs": [

@@ -1,6 +1,6 @@
 {
   "name": "Tiled Segmentation",
-  "label": "Tiled segmentation operator",
+  "label": "4.3 Segmentation: Tiled segmentation operator",
   "description": "Writes the volume to Tiled and polls for a segmentation result from an external process",
   "parameters": [
     {

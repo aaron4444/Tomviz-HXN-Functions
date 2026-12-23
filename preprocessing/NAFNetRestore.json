@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "NAFNetRestore",
-  "label": "NAFNet Denoise / Deblur (image or stack)",
+  "label": "1.4 Pre-processing: NAFNet Denoise / Deblur (image or stack)",
   "description": "Restore the active array with a pretrained NAFNet, one image at a time. The networks were trained on photographs: check that the result adds no false detail.",
   "externalOnly": true,
   "supportsCancel": true,

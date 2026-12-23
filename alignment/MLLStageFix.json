@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "MLLStageFix",
-  "label": "MLL Stage Scaling Fix (HXN)",
+  "label": "2.2 Alignment: MLL Stage Scaling Fix",
   "description": "Rescale each projection along the scan direction to correct the X/Z piezo calibration difference (the scan switches piezo at |angle| = 45 deg) and the angle offset. Factors: cos(a - angle_shift)/cos(a) * scaling_X for |a| < 45, |sin(a - angle_shift)/sin(a)| * scaling_Z for |a| >= 45. Keep scaling_X at 1; only the Z/X ratio matters. Refit the values each beamtime cycle. Run before alignment.",
   "widget": "MLLStageFixWidget",
   "inputs": [

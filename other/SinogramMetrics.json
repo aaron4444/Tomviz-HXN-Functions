@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "SinogramMetrics",
-  "label": "Sinogram Smoothness Metrics (HXN)",
+  "label": "5.1 Other: Sinogram Smoothness Metrics",
   "description": "Print angular first/second-difference metrics of the tilt series to the Python console (data unchanged). Run on the original and aligned stacks with the same settings to compare.",
   "inputs": [
     {

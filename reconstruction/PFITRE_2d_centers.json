@@ -1,15 +1,17 @@
 {
   "name": "pfitre_stack_centers",
-  "label": "PFITRE Stack Centers",
-  "description": "PFITRE performed on a dataset to glean what is the center",
+  "label": "3.5 Reconstruction: PFITRE center test, one slice",
+  "description": "PFITRE reconstruction of one slice at a range of center shifts, to find the sharpest one. The rotation axis must be along array x. The result is one image per shift, stacked along x.",
   "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE_NewBranch/.pixi/envs/default",
   "parameters": [
-    { "name": "slice_index", "label": "Center slice index (detY)", "type": "int", "default": 0, "minimum": 0 },
+    { "name": "slice_index", "label": "Slice (-1 = middle)", "type": "int", "default": -1, "minimum": -1, "maximum": 100000 },
     
-    { "name": "start", "label": "start", "type": "int", "default": -20 },
-    { "name": "stop", "label": "end", "type": "int", "default": 20 },
-    { "name": "num", "label": "num", "type": "int", "default": 10, "minimum": 0 },
-    { "name": "iter", "label": "iter", "type": "int", "default": 5, "minimum": 1 }
+    { "name": "start", "label": "First center shift (px)", "type": "int", "default": -20, "minimum": -10000, "maximum": 10000 },
+    { "name": "stop", "label": "Last center shift (px)", "type": "int", "default": 20, "minimum": -10000, "maximum": 10000 },
+    { "name": "num", "label": "Number of shifts", "type": "int", "default": 10, "minimum": 1, "maximum": 10000 },
+    { "name": "iter", "label": "Iterations", "type": "int", "default": 5, "minimum": 1, "maximum": 1000 },
+    { "name": "rho", "label": "Regularization weight rho", "type": "double", "default": 300.0, "minimum": 0.001, "maximum": 100000.0, "precision": 3,
+      "description": "Higher = more pull toward the network output. Scale it up with the number of angles." }
   ],
   "inputType": "ImageData",
   "outputType": "ImageData"

@@ -71,6 +71,10 @@ files), an NVIDIA GPU, and Tomviz 3.1.1.
    Windows: use `tomviz_build\run.bat`. Tomviz 3.1.1 as released can't start these
    environments on Windows; see [tomviz_build](tomviz_build/README.md).
 
+Tomviz sorts that menu by label, so each label starts with a number and a section, such as
+`2.4 Alignment: Align Tomography Stack`. To move an operator, change the number in the
+`label` of its `.json`. The names in this file leave the prefix out.
+
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
 the copies in `local-operators/`.
 
@@ -83,7 +87,7 @@ environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PA
     cd envs/tomobar
     pixi run python ../../operator_tester.py
 
-Or, in Tomviz, run **Open in Operator Tester (HXN)** on the loaded data. In the window:
+Or, in Tomviz, run **Open in Operator Tester** on the loaded data. In the window:
 
 1. Open an EMD, Data Exchange HDF5 or 3D TIFF file and choose the active channel. **Use
    only part of the data** cuts X, Y or the number of projections for quick tests;
@@ -114,7 +118,9 @@ above after editing an original.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
   Reconstruct Tilted TV with the `rotation_axis.json` it wrote.
 - **ReconstructPFITRE:** rho defaults to 300, which gave clean results on the chip Cu stack;
-  25 did not converge there. Lower it for few angles. `PFITRE_150` always reconstructs slice 108.
+  25 did not converge there. Lower it for few angles. **PFITRE, slice by slice**
+  and **PFITRE center test** use the same rho. The first does the whole dataset unless
+  you set the first and last slice, counted from 0.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and

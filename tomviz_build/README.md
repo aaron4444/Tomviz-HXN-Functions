@@ -9,7 +9,7 @@ their DLL folders on `PATH`. Tests are included.
 
 `hxn-widgets.patch` (any platform) goes on after `stage-scaling-widget.patch` and adds:
 
-- `MLLStageFixWidget`: the panel for the MLL Stage Scaling Fix (HXN) operator. Its
+- `MLLStageFixWidget`: the panel for the MLL Stage Scaling Fix operator. Its
   Scan button plots the mismatch across the +/-45 deg piezo switch against the angle
   offset and scaling_Z, and "Use minimum" fills in the best values. Without the patch
   the operator still works, with plain parameter fields.

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "TransposeData",
-  "label": "Transpose Data",
+  "label": "1.5 Pre-processing: Transpose Data",
   "description": "Transpose every scalar array using numpy.transpose.",
   "inputs": [
     {

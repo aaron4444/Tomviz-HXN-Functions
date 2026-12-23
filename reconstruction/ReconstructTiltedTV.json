@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "ReconstructTiltedTV",
-  "label": "Reconstruct SART/SIRT + TV, tilted axis (HXN)",
+  "label": "3.1 Reconstruction: SART/SIRT + TV, tilted axis",
   "description": "Geometry-aware tilted-axis SART or SIRT reconstruction with 3D TV regularization. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.",
   "supportsCancel": true,
   "inputs": [

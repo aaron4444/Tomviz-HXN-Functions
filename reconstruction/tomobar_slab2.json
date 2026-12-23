@@ -1,7 +1,7 @@
 {
   
   "name": "tomobar_fista_tomviz",
-  "label": "ToMoBAR FISTA (CuPy 3D full/slab) 2",
+  "label": "3.3 Reconstruction: ToMoBAR FISTA + TV",
   "description": "CuPy 3D FISTA with optional thin-slab recon around a selected slice index (default 3 slices).",
   "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/envs/Tomobar_01_2026",
   "parameters": [

@@ -1,13 +1,14 @@
 {
   "name": "pfitre_stack",
-  "label": "PFITRE Stack",
-  "description": "PFITRE performed on a dataset to glean what is the center",
+  "label": "3.6 Reconstruction: PFITRE, slice by slice",
+  "description": "PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. The rotation axis must be along array x. Leave first and last slice at 0 and -1 for the whole dataset.",
   "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE_NewBranch/.pixi/envs/default",
   "parameters": [
-    { "name": "slice_index", "label": "Center slice index (detY)", "type": "int", "default": 0, "minimum": 0 },
-    {"name":"shift", "label":"Center shift", "type": "double", "default":0},
-    { "name": "start", "label": "start", "type": "int", "default": 0, "minimum": 0 },
-    { "name": "stop", "label": "end", "type": "int", "default": 180, "minimum": 1 },
-    { "name": "num", "label": "num", "type": "int", "default": 5, "minimum": 0.0 }
+    {"name":"shift", "label":"Center shift (px)", "type": "double", "default":0, "minimum": -10000, "maximum": 10000},
+    { "name": "start", "label": "First slice (0 = first in the dataset)", "type": "int", "default": 0, "minimum": 0, "maximum": 100000 },
+    { "name": "stop", "label": "Last slice, included (-1 = last in the dataset)", "type": "int", "default": -1, "minimum": -1, "maximum": 100000 },
+    { "name": "num", "label": "Iterations", "type": "int", "default": 5, "minimum": 1, "maximum": 1000 },
+    { "name": "rho", "label": "Regularization weight rho", "type": "double", "default": 300.0, "minimum": 0.001, "maximum": 100000.0, "precision": 3,
+      "description": "Higher = more pull toward the network output. Scale it up with the number of angles." }
   ]
 }

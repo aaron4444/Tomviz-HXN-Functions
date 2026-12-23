@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "NormalizeFrameSums",
-  "label": "Normalize Frame Sums (HXN)",
+  "label": "1.2 Pre-processing: Normalize Frame Sums",
   "description": "Scale each projection so its full-frame sum equals a common target. Use only if the total projected signal should be constant versus angle.",
   "inputs": [
     {

@@ -23,12 +23,21 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
     def _run(
         self,
         dataset,
-        slice_index=0,
+        slice_index=-1,
         start = -20,
         stop = 20,
         num = 10,
         iter = 5,
+        rho = 300.0,
     ):
+        slices = dataset.active_scalars.shape[0]
+        slice_index = slices // 2 if int(slice_index) < 0 else int(slice_index)
+        if slice_index >= slices:
+            raise ValueError('Slice %d is outside the dataset, which has slices 0 to %d.'
+                             % (slice_index, slices - 1))
+        print('PFITRE: slice %d, %d center shifts from %g to %g, rho %g'
+              % (slice_index, num, start, stop, rho))
+
         ## load model and model weights
 
 
@@ -58,7 +67,7 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
                                         theta, 
                                         Model, 
                                         iter_num=iter, 
-                                        ADMM_rho_const=25, 
+                                        ADMM_rho_const=rho, 
                                         cor_shift=shift, 
                                         initial=None, 
                                         mask_boundary=True, 
@@ -76,6 +85,7 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
         def stop_if_canceled(network, inputs):
             if self.canceled:
                 raise Canceled
+            self.progress.value += 1
 
         # PFITRE calls the network once per iteration, so a cancel takes effect there.
         Model.register_forward_pre_hook(stop_if_canceled)
@@ -102,6 +112,8 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
         print('rotated data')
     
         #recp = pfitre_stack(data_pfitre[:,:,:], angles_rad,Model)
+        self.progress.maximum = len(shiftrange) * int(iter)
+        self.progress.value = 0
         recp = []
         for i in shiftrange:
             t = pfitre_1slice(data_pfitre[:,:,:], angles_rad,Model,iter, shift=i)
@@ -109,5 +121,5 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
             recp.append(t)
         recp = np.array(recp)
         print(recp.shape)
-    
+        dataset.tilt_angles = None                       # no longer a tilt series
         dataset.active_scalars = recp

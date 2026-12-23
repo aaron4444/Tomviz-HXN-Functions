@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "SCUNetDenoise",
-  "label": "SCUNet Denoise (image or stack)",
+  "label": "1.3 Pre-processing: SCUNet Denoise (image or stack)",
   "description": "Denoise the active array with a pretrained SCUNet, one image at a time. The networks were trained on photographs: check that the result adds no false detail.",
   "externalOnly": true,
   "supportsCancel": true,

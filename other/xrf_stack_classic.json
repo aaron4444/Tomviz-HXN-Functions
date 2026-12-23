@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "StackFluorSource",
-  "label": "Stack Fluor Source",
+  "label": "5.4 Other: Stack Fluor Source",
   "widget": "StackFluorWidget",
   "description": "Load an XRF element stack from tomo.h5, or fall back to TIFF globbing when tomo.h5 is unavailable.",
   "outputs": [

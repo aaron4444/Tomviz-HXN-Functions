@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "BrisqueScore",
-  "label": "BRISQUE Image Quality (image or stack)",
+  "label": "5.2 Other: BRISQUE Image Quality (image or stack)",
   "description": "Score each image with BRISQUE, a no-reference quality measure. Lower is better. It was trained on photographs, and on chip reconstructions it scored clean slices worse than noisy ones, so do not use it alone to choose a processing method. The result is a table of scores; the data is not changed.",
   "externalOnly": true,
   "supportsCancel": true,

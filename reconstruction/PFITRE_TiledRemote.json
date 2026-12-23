@@ -1,6 +1,6 @@
 {
   "name": "pfitre_tiled_remote",
-  "label": "PFITRE Remote",
+  "label": "3.7 Reconstruction: PFITRE Remote",
   "description": "Writes the tilt-series volume to Tiled, waits for a remote PFITRE reconstruction, and loads the result back",
   "parameters": [
     {

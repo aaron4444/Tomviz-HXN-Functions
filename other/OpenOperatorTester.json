@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "OpenOperatorTester",
-  "label": "Open in Operator Tester (HXN)",
+  "label": "5.3 Other: Open in Operator Tester",
   "description": "Opens a separate window with a copy of this data, to try operators and parameter values and compare the results. The data in Tomviz is not changed.",
   "inputs": [
     {

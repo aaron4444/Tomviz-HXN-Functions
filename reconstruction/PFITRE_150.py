@@ -23,12 +23,22 @@ class PFITREStack(tomviz.operators.CancelableOperator):
     def _run(
         self,
         dataset,
-        slice_index=0,
-        start = 100,
-        stop = 105,
-        num = 5,
+        start=0,
+        stop=-1,
+        num=5,
         shift=0,
+        rho=300.0,
+        slice_index=None,       # never had an effect; saved pipelines may still pass it
     ):
+        slices = dataset.active_scalars.shape[0]
+        first = int(start)
+        last = slices - 1 if int(stop) < 0 else min(int(stop), slices - 1)
+        if not 0 <= first <= last:
+            raise ValueError('No slices to reconstruct: first %d, last %d; the dataset has '
+                             'slices 0 to %d.' % (first, last, slices - 1))
+        print('PFITRE: slices %d to %d of 0 to %d, %d iterations, rho %g'
+              % (first, last, slices - 1, num, rho))
+
         ## load model and model weights
 
 
@@ -50,7 +60,7 @@ class PFITREStack(tomviz.operators.CancelableOperator):
                                     theta, 
                                     Model, 
                                     iter_num=iter_num, 
-                                    ADMM_rho_const=25, 
+                                    ADMM_rho_const=rho, 
                                     cor_shift=shift, 
                                     initial=None, 
                                     start_slice=0, 
@@ -69,6 +79,7 @@ class PFITREStack(tomviz.operators.CancelableOperator):
         def stop_if_canceled(network, inputs):
             if self.canceled:
                 raise Canceled
+            self.progress.value += 1
 
         # PFITRE calls the network once per iteration, so a cancel takes effect there.
         Model.register_forward_pre_hook(stop_if_canceled)
@@ -90,7 +101,11 @@ class PFITREStack(tomviz.operators.CancelableOperator):
         print(data.shape)
         data_pfitre = np.transpose(data, (2, 0, 1))  # (detY, angles, detX)
         print('rotated data')
-        recp = pfitre_stack(data_pfitre[:,108:109,:], angles_rad,Model)
+        self.progress.maximum = (last - first + 1) * int(num)
+        self.progress.value = 0
+        recp = pfitre_stack(data_pfitre[:, first:last + 1, :], angles_rad, Model)
         print(recp.shape)
-        dataset.spacing=(14,14,14)
+        if dataset.spacing is not None:                  # (slices, depth, width)
+            dataset.spacing = (dataset.spacing[0], dataset.spacing[1], dataset.spacing[1])
+        dataset.tilt_angles = None                       # no longer a tilt series
         dataset.active_scalars = recp
