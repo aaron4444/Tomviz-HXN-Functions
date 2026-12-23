@@ -161,7 +161,12 @@ def estimate_rotation_axis(stack, angles_deg, *, rows=None, n_slices=5,
     if not sufficient([r for r,k in zip(pool,keep) if k]):
         raise RuntimeError('Too few consistent calibration rows after robust fit; inspect the data or provide manual geometry.')
     # Theil-Sen again on inliers, with median intercept centered at reference row.
-    if not fixed: slope=float(theilslopes(y[keep],x[keep]).slope)
+    if not fixed:
+        fit=theilslopes(y[keep],x[keep]); slope=float(fit.slope)
+        if fit.low_slope<=0<=fit.high_slope and slope!=0:
+            low,high=np.rad2deg(np.arctan([fit.low_slope,fit.high_slope]))
+            messages.append(f'Row centers do not measure the tilt (95% range {low:.2f} to {high:.2f} degrees); 0 is used instead of {np.rad2deg(np.arctan(slope)):.2f}.')
+            slope=0.
     center=float(np.median(y[keep]-slope*(x[keep]-ref)))
     if rotation_center is not None:
         if abs(float(rotation_center)-center)>fit_tolerance:

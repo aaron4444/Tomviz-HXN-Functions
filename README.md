@@ -120,15 +120,25 @@ above after editing an original.
 - **ReconstructPFITRE:** rho defaults to 300, which gave clean results on the chip Cu stack;
   25 did not converge there. Lower it for few angles. **PFITRE, slice by slice**
   and **PFITRE center test** use the same rho. The first does the whole dataset unless
-  you set the first and last slice, counted from 0.
+  you set the first and last slice, counted from 0. Its projector needs CuPy, which
+  `envs/pfitre` does not include yet; without it the projector runs on the CPU, and
+  the 140 x 200 pixel chip Cu stack took 19 minutes.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and
   apply it to every channel. Turn off "Apply to all channels" to change only the active one.
 - **Mean-subtracted phase** sums to about zero, so center-of-mass alignment and frame-sum
   normalization cannot use it. Run Normalize Projections first.
+- **Ptychography phase and amplitude.** Normalize Projections warns when over 25% of the
+  signal lies below the background. The AuAg phase does: it has lost its smooth
+  content, and reconstructions from it are poor. Amplitude is darker in the sample, so take
+  -log of it first.
+- **Scale changes found by Align Tomography Stack** must stand out from the noise and last
+  for more than one frame. The log lists those it ignored.
+- **Axis tilt:** Find Rotation Axis uses 0 when its rows cannot tell the tilt from 0, and says so.
 - **MLL Stage Scale and Angle Correction** matches projection sizes where the scan changes
-  from the X to the Z stage at +-45 degrees. Run it before alignment. Its interactive
+  from the X to the Z stage at +-45 degrees. Run it before alignment: on both XRF test
+  stacks that aligned better than alignment alone. Raw amplitude may give no match. Its interactive
   comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
   versions should fall back to a plain parameter form (not tested).
 - **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written

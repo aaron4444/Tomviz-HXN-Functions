@@ -179,6 +179,9 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
         except ValueError as exc:
             print('  sinogram metrics unavailable: %s' % exc)
         print('  geometry events:', info['events'] or 'none')
+        if info['unconfirmed_events']:
+            print('  ignored scale changes at frame(s) %s: within the noise, not lasting, or beyond the limits'
+                  % info['unconfirmed_events'])
         if info['isolated_frames']:
             print('  WARNING: frame(s) %s do not match either neighbor and got no scale or '
                   'shear correction. Inspect them, and consider removing them.'

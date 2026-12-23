@@ -87,9 +87,9 @@ class PFITREStack(tomviz.operators.CancelableOperator):
         print('model loaded')
         data = dataset.active_scalars
         datacopy = np.zeros(data.shape)
+        if dataset.tilt_angles is None or len(dataset.tilt_angles) != data.shape[2]:
+            raise ValueError("This operator needs one tilt angle per projection. Set the tilt angles first.")
         angles_deg = np.asarray(dataset.tilt_angles, dtype=np.float32)
-        if angles_deg.size == 0:
-            raise ValueError("dataset.tilt_angles is empty. This operator requires tilt angles.")
         # Standardize to (angles, detY, detX)
         #data = _to_angles_first(data, angles_deg)
         #if remove_nans:
@@ -104,6 +104,7 @@ class PFITREStack(tomviz.operators.CancelableOperator):
         self.progress.maximum = (last - first + 1) * int(num)
         self.progress.value = 0
         recp = pfitre_stack(data_pfitre[:, first:last + 1, :], angles_rad, Model)
+        recp = recp[:, ::-1, :].copy()   # PFITRE's depth runs opposite to the other reconstructions
         print(recp.shape)
         if dataset.spacing is not None:                  # (slices, depth, width)
             dataset.spacing = (dataset.spacing[0], dataset.spacing[1], dataset.spacing[1])

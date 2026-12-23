@@ -419,6 +419,10 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
               % (regularizer, int(n_iter), float(rho), int(cg_iterations), c, t, r,
                  'masked' if mask is not None else 'no mask', 'GPU' if gpu else 'CPU'),
               flush=True)
+        if not gpu and dev != 'cpu':
+            print('ReconstructPFITRE: WARNING CuPy is not installed in this environment, so '
+                  'the projector runs on the CPU. A whole stack can take from 20 minutes to '
+                  'hours; try a few slices first.', flush=True)
 
         A = rec.TiltedAxisProjector(stack.shape[1:], angles, size, c, t, r, gpu,
                                     check=self._check)
@@ -454,4 +458,7 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
         out.active_name = ds.active_name
         out.tilt_angles = None
         out.tilt_axis = None
+        if ds.spacing is not None:       # depth has the detector's column spacing, not the tilt step
+            sx, sy = ds.spacing[:2]
+            out.spacing = (sx, sy, sx if int(rotation_axis) == 0 else sy)
         return {'volume': out}

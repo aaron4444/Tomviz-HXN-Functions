@@ -77,11 +77,15 @@ def _scan_scale(frame, factor, shift_scan=0.0, shift_other=0.0):
 
 
 def _translation(a, b):
-    """Sub-pixel shift t with a(p) ~ b(p - t), by phase correlation."""
-    fa, fb = np.fft.fft2(a - a.mean()), np.fft.fft2(b - b.mean())
-    r = fa * np.conj(fb)
-    corr = np.fft.ifft2(r / np.maximum(np.abs(r), 1e-12)).real
-    peak = np.unravel_index(np.argmax(corr), corr.shape)
+    """Sub-pixel shift t with a(p) ~ b(p - t), at most 20% of the frame.
+
+    Plain, not phase, correlation, and tapered: otherwise it can lock on the frame border."""
+    taper = np.outer(*(np.clip(4 * np.sin(np.pi * (np.arange(n) + 0.5) / n), 0, 1)
+                       for n in a.shape))
+    fa, fb = (np.fft.fft2((f - f.mean()) * taper) for f in (a, b))
+    corr = np.fft.ifft2(fa * np.conj(fb)).real
+    lag = [np.abs(np.fft.fftfreq(n)) <= 0.2 for n in corr.shape]
+    peak = np.unravel_index(np.argmax(np.where(np.outer(*lag), corr, -np.inf)), corr.shape)
     t = []
     for ax, p in enumerate(peak):
         n = corr.shape[ax]
@@ -174,37 +178,55 @@ def scan_stage_parameters(dataset, rotation_axis=1, shift_min=-5.0, shift_max=5.
 
     frames = {i: frame(i) for p in pairs for i in p[:2]}
     shape = next(iter(frames.values())).shape
-    shifts_px = {}
-    for z, x, _ in pairs:  # translation of the Z frame relative to the X frame
-        shifts_px[(z, x)] = _translation(frames[x], frames[z])
-    max_t = max(max(abs(v) for v in t) for t in shifts_px.values())
-    grow = max(abs(scaling_max - 1), abs(scaling_min - 1)) + 0.1
-    margin = (int(np.ceil(max_t + 2 + border * shape[0])),
-              int(np.ceil(max_t + 2 + grow * shape[1] / 2 + border * shape[1])))
+    def measure_shifts(s, rz):  # translation of each Z frame relative to its X frame
+        f = scale_factors(angles, s, 1.0, rz)
+        scaled = {i: np.nan_to_num(_scan_scale(frames[i], f[i])) for i in frames}
+        moves = {}
+        for z, x, _ in pairs:
+            to, ts = _translation(scaled[x], scaled[z])
+            moves[(z, x)] = (to, ts / f[z])   # _scan_scale shifts before it scales
+        return moves
 
+    grow = max(abs(scaling_max - 1), abs(scaling_min - 1)) + 0.1
     shift_grid = np.linspace(shift_min, shift_max, int(shift_steps))
     scaling_grid = np.linspace(scaling_min, scaling_max, int(scaling_steps))
-    mse = np.full((len(shift_grid), len(scaling_grid), 2), np.nan)
-    total = len(shift_grid)
-    for si, s in enumerate(shift_grid):
-        fx = scale_factors(angles, s, 1.0, 1.0)  # X-piezo frames do not depend on Z
-        x_cache = {}
-        for zi, rz in enumerate(scaling_grid):
-            f = scale_factors(angles, s, 1.0, rz)
-            acc = {1: [], -1: []}
-            for z, x, sign in pairs:
-                if x not in x_cache:
-                    x_cache[x] = _scan_scale(frames[x], fx[x])
-                to, ts = shifts_px[(z, x)]
-                zc = _scan_scale(frames[z], f[z], ts, to)
-                acc[sign].append(_nmse(x_cache[x], zc, margin))
-            mse[si, zi, 0] = np.nanmean(acc[1])
-            mse[si, zi, 1] = np.nanmean(acc[-1])
-        if progress is not None:
-            progress(si + 1, total)
 
-    both = mse.mean(axis=2)
-    bi, bj = np.unravel_index(np.nanargmin(both), both.shape)
+    # A shift measured between frames of different size is off by several pixels, which
+    # biases the scaling. Measure it again at the best parameters until they settle.
+    bi, bj, best = None, None, None
+    for _ in range(6):
+        previous = (bi, bj)
+        shifts_px = measure_shifts(*((0.0, 1.0) if bi is None
+                                     else (shift_grid[bi], scaling_grid[bj])))
+        max_t = max(max(abs(v) for v in t) for t in shifts_px.values())
+        margin = (int(np.ceil(max_t + 2 + border * shape[0])),
+                  int(np.ceil(max_t + 2 + grow * shape[1] / 2 + border * shape[1])))
+        mse = np.full((len(shift_grid), len(scaling_grid), 2), np.nan)
+        total = len(shift_grid)
+        for si, s in enumerate(shift_grid):
+            fx = scale_factors(angles, s, 1.0, 1.0)  # X-piezo frames do not depend on Z
+            x_cache = {}
+            for zi, rz in enumerate(scaling_grid):
+                f = scale_factors(angles, s, 1.0, rz)
+                acc = {1: [], -1: []}
+                for z, x, sign in pairs:
+                    if x not in x_cache:
+                        x_cache[x] = _scan_scale(frames[x], fx[x])
+                    to, ts = shifts_px[(z, x)]
+                    zc = _scan_scale(frames[z], f[z], ts, to)
+                    acc[sign].append(_nmse(x_cache[x], zc, margin))
+                mse[si, zi, 0] = np.nanmean(acc[1])
+                mse[si, zi, 1] = np.nanmean(acc[-1])
+            if progress is not None:
+                progress(si + 1, total)
+
+        both = mse.mean(axis=2)
+        bi, bj = np.unravel_index(np.nanargmin(both), both.shape)
+        if best is None or both[bi, bj] < best[0]:
+            best = (both[bi, bj], mse, both, bi, bj)
+        if (bi, bj) == previous:
+            break
+    _, mse, both, bi, bj = best
 
     def refine(values, grid, i):  # parabola through the minimum and its neighbours
         if 0 < i < len(grid) - 1 and np.all(np.isfinite(values[i - 1:i + 2])):

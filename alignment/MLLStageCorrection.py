@@ -64,6 +64,7 @@ class MLLStageCorrection(tomviz.operators.CancelableOperator):
 
         old_width = dataset.active_scalars.shape[stretched]
         width = max(old_width, int(np.ceil(old_width * scales.max() - 1e-6)))
+        width += (width - old_width) % 2     # keep the middle on the same pixel position
         results = {}
         for name in dataset.scalars_names:
             data = np.nan_to_num(np.asarray(dataset.scalars(name), dtype=np.float32),
@@ -130,7 +131,11 @@ def _register(fixed, moving, scale_fixed, scale_moving, margin=0.12):
         return _stretch(image, scale, width, 1, shift, fill=image.min())
 
     a, b = stretched(fixed, scale_fixed), stretched(moving, scale_moving)
-    correlation = np.fft.irfft2(np.fft.rfft2(a) * np.conj(np.fft.rfft2(b)), a.shape)
+    # Correlate tapered edges: a bright border or background would otherwise fix the shift.
+    taper = np.outer(*(np.clip(4 * np.sin(np.pi * (np.arange(n) + 0.5) / n), 0, 1)
+                       for n in a.shape))
+    ea, eb = (np.gradient(image, axis=1) * taper for image in (a, b))
+    correlation = np.fft.irfft2(np.fft.rfft2(ea) * np.conj(np.fft.rfft2(eb)), a.shape)
     limit = [max(2, int(margin * n)) for n in a.shape]
     lags = [np.r_[0:m + 1, -m:0] for m in limit]
     best = np.unravel_index(np.argmax(correlation[np.ix_(*lags)]), (len(lags[0]), len(lags[1])))
@@ -139,9 +144,10 @@ def _register(fixed, moving, scale_fixed, scale_moving, margin=0.12):
     b = stretched(moving, scale_moving, shift)
     error = _mse(a, b, inner)
     for _ in range(12):                      # sub-pixel refinement, downhill only
-        g0, g1 = np.gradient(b)
+        ea, eb = np.gradient(a, axis=1), np.gradient(b, axis=1)
+        g0, g1 = np.gradient(eb)
         jac = np.stack([-g0[inner].ravel(), -g1[inner].ravel()], 1)
-        step = np.linalg.lstsq(jac, (a - b)[inner].ravel(), rcond=None)[0]
+        step = np.linalg.lstsq(jac, (ea - eb)[inner].ravel(), rcond=None)[0]
         if not np.isfinite(step).all() or np.abs(step).max() < 0.01:
             break
         trial = np.clip(shift + np.clip(step, -2, 2), [-m for m in limit], limit)
@@ -154,7 +160,9 @@ def _register(fixed, moving, scale_fixed, scale_moving, margin=0.12):
 
 
 def _mse(a, b, inner):
-    a, b = a[inner], b[inner]
+    """Mismatch of the edges along the stretched axis, not of the intensities: the slow
+    background of ptychography phase outweighs a 2% change in size."""
+    a, b = (np.gradient(image, axis=1)[inner] for image in (a, b))
     a, b = (a - a.mean()) / a.std(), (b - b.mean()) / b.std()
     return float(np.mean((a - b) ** 2))
 
@@ -217,7 +225,7 @@ def _best_ratio(first, second, low=0.7, high=1.4):
     grid = np.linspace(np.log(low), np.log(high), 29)
     costs = [cost(g) for g in grid]
     k = int(np.argmin(costs))
-    if k in (0, len(grid) - 1):
+    if k in (0, len(grid) - 1) or costs[k] > 1.5:        # 2 = unrelated images
         raise ValueError('No clear match between the projections across the handover')
     found = minimize_scalar(cost, bounds=(grid[k - 1], grid[k + 1]), method='bounded',
                             options=dict(xatol=1e-4))

@@ -28,14 +28,13 @@ ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSav
                 'GenfireAngularRefinement', 'MLLStageCorrection', 'MLLStageFix')
 
 
-def tilt_series(size=64, rows=48, jitter=1.0):
+def tilt_series(size=64, rows=48, jitter=1.0, angles=np.arange(-90., 91., 3.)):
     """(x, y, tilt) projections of a few blobs, with random frame shifts.
     The rotation axis is along array x, the operators' default."""
     z, y, x = np.mgrid[:rows, :size, :size].astype(np.float32)
     volume = np.zeros((rows, size, size), np.float32)
     for cz, cy, cx, r in ((16, 24, 38, 6), (30, 40, 28, 5), (24, 30, 24, 4)):
         volume += np.exp(-((z - cz)**2 + (y - cy)**2 + (x - cx)**2) / (r * r))
-    angles = np.arange(-90., 91., 3.)
     rng = np.random.default_rng(0)
     frames = [shift(rotate(volume, a, axes=(1, 2), reshape=False, order=1).sum(1),
                     rng.normal(0, jitter, 2), order=1) for a in angles]
@@ -43,6 +42,7 @@ def tilt_series(size=64, rows=48, jitter=1.0):
     # 'copy' must stay identical to the active channel through every alignment.
     data = Dataset({'intensity': series, 'copy': series.copy(order='F')}, 'intensity')
     data.tilt_angles = angles
+    data.spacing = (10., 10., 1.)
     return data
 
 
@@ -92,6 +92,62 @@ def check_gpu_projector():
     for name, x in (('forward', volume), ('adjoint', frames)):
         a = getattr(gpu, name)(gpu.xp.asarray(x)).get()
         assert np.allclose(a, getattr(cpu, name)(x), rtol=1e-4, atol=1e-4 * a.max()), name
+
+
+def check_as_wide_as_angles():
+    """ToMoBAR must find the tilt axis when the detector has as many columns as angles."""
+    data = tilt_series(size=61)
+    assert data.active_scalars.shape[1:] == (61, 61)
+    out = run('tomobar_slab2', data)
+    assert out.active_scalars.shape[1:] == (61, 61)
+
+
+def check_nonfinite_pixels():
+    """A few bad pixels must not spoil the whole normalized stack."""
+    data = tilt_series()
+    data.active_scalars[20, 30, 5], data.active_scalars[2, 1, 7] = np.nan, np.inf
+    assert np.isfinite(run('NormalizeProjections', data).active_scalars).all()
+
+
+def check_voxel_spacing():
+    """The tilt step must not be left as the depth of a voxel."""
+    axis = dict(manual_axis=True, rotation_center=31.5)
+    for name, values in (('ReconstructTiltedTV', dict(axis, n_iter=2)),
+                         ('ReconstructRESIRE', dict(axis, n_iter=2)), ('tomobar_slab2', {})):
+        out = run(name, tilt_series(), **values)
+        assert tuple(out.spacing) == (10., 10., 10.), (name, out.spacing)
+
+
+def check_stage_scale():
+    """A known size step at +-45 degrees must be found; a series without one has none."""
+    import contextlib
+    import io
+
+    def events(data):
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            run('AlignTomographyStack', data, method=1)
+        return [line for line in log.getvalue().splitlines() if 'geometry events' in line][0]
+
+    def series():
+        return tilt_series(angles=np.arange(-52., 53.), jitter=0.3)
+
+    assert events(series()).endswith('none'), events(series())
+    scaled = run('MLLStageFix', series(), angle_shift=0., scaling_Z=1 / 1.04)
+    found = events(scaled)
+    assert found.count("'frame'") == 2, found
+    for name, function, keys in (
+            ('MLLStageCorrection', 'estimate_stage_scaling', ('angle_shift', 'scale_z')),
+            ('MLLStageFix', 'scan_stage_parameters', ('best_angle_shift', 'best_scaling_Z'))):
+        scaled = run('MLLStageFix', series(), angle_shift=0., scaling_Z=1 / 1.04)
+        spec = importlib.util.spec_from_file_location(name, OPERATORS / (name + '.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        result = getattr(module, function)(scaled)
+        shift_found, scale_found = (result[k] for k in keys)
+        print('  %s: angle shift %.3f deg, Z scale %.4f (true 0, 1.04)'
+              % (name, shift_found, scale_found))
+        assert abs(scale_found - 1.04) < 0.01 and abs(shift_found) < 0.5, name
 
 
 def check_tester_window():
@@ -174,7 +230,8 @@ def main():
             print('PASS' if stopped else 'FAIL', 'cancel', name, flush=True)
             if not stopped:
                 failed.append('cancel ' + name)
-    for check in (check_gpu_projector, check_tester_window):
+    for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
+                  check_voxel_spacing, check_stage_scale, check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)

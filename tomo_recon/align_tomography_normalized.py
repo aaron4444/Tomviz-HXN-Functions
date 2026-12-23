@@ -115,7 +115,7 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
         if check is not None: check()
         pairs.append(_ecc(b[i],b[i+1],True)[1])
     pairs=np.array(pairs)
-    L=pairs[:,:,:2]; isolated=[]
+    L=pairs[:,:,:2]; isolated=[]; unconfirmed=[]
     def exceeds(m,scale,shear): return not (abs(m[0,0]-1)<=scale and abs(m[1,0])<=shear)
     if events is None:
         # A single bad frame looks like two opposite geometry changes. If its two
@@ -128,6 +128,17 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
         events=np.flatnonzero((abs(L[:,0,0]-1)>scale_threshold) |
             ((abs(L[:,1,0])>shear_threshold)&(abs(L[:,0,0]-1)>.006)))+1
         events=[i for i in events if i not in isolated and i-1 not in isolated]
+        # A lasting change stands out from the frame-to-frame noise and has the same size
+        # when measured across a wider gap. False ones would accumulate over the stack.
+        noise=1.4826*np.median(abs(L[:,0,0]-np.median(L[:,0,0])))
+        def lasting(i):
+            step=L[i-1,0,0]-1
+            if abs(step)<6*noise or exceeds(L[i-1],max_scale,max_shear): return False
+            if i<2 or i>n-2: return False    # only one frame on that side: cannot be confirmed
+            wide=_ecc(b[i-2],b[i+1],True)[1][0,0]-1
+            return bool(abs(wide-step)<=.5*abs(step))
+        unconfirmed=[int(i) for i in events if not lasting(i)]
+        events=[i for i in events if i not in unconfirmed]
     events=sorted(set(int(i) for i in events))
     if any(i<1 or i>=n for i in events): raise ValueError("event out of range")
     mats=np.tile(np.eye(3),(n,1,1)); changes=[]
@@ -148,7 +159,7 @@ def _geometry(b,events=None,scale_threshold=.015,shear_threshold=.012,
         mats[i]=M@mats[i-1]
         changes.append(dict(frame=i,scale=float(A[0,0]),yx_shear=float(A[1,0]),
                        xy_shear=float(A[0,1]),y_scale=float(A[1,1])))
-    return mats,changes,pairs,isolated
+    return mats,changes,pairs,isolated,unconfirmed
 
 def _graph_shifts(b,lags=(1,2,4),max_shift=60.,margin=8,check=None):
     n,h,w=b.shape
@@ -318,18 +329,18 @@ def align_tomography_stack(stack, method="event_affine", translation_strategy="p
     _require_cv2()
     b=_prepare(stack,registration_sigma)
     if method=="translation":
-        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None;isolated=[]
+        G=np.tile(np.eye(3),(len(stack),1,1));changes=[];pairs=None;isolated=[];unconfirmed=[]
         # Use supplied geometry event positions as translation step candidates.
         jump_events=[] if events is None else list(events)
     elif method in ("event_affine","event_full_affine"):
-        G,changes,pairs,isolated=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
+        G,changes,pairs,isolated,unconfirmed=_geometry(b,events,scale_threshold,shear_threshold,max_scale,max_shear,
                                  method=="event_full_affine",check)
         jump_events=[c["frame"] for c in changes]
     else: raise ValueError("unknown method")
     aligned,info=_align_with_geometry(stack,b,G,jump_events,translation_strategy,
                                       smooth_spacing,lags,max_shift,interpolation,check)
     info.update(method=method,translation_strategy=translation_strategy,
-                events=changes,isolated_frames=isolated,pair_affines=pairs,geometry=G,
+                events=changes,isolated_frames=isolated,unconfirmed_events=unconfirmed,pair_affines=pairs,geometry=G,
                 interpolation=interpolation,clip_nonnegative=bool(clip_nonnegative))
     if clip_nonnegative:
         np.maximum(aligned,0,out=aligned)

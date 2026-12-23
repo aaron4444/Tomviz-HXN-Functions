@@ -2,8 +2,11 @@ import tomviz.operators
 from tomviz.utils import apply_to_each_array
 
 def _guess_angles_axis(data_shape, n_angles):
-    matches = [ax for ax, n in enumerate(data_shape) if n == n_angles]
-    return matches[0] if len(matches) == 1 else None
+    # Tomviz keeps the tilt axis last; a detector side may happen to have the same length.
+    for ax in (2, 0, 1):
+        if data_shape[ax] == n_angles:
+            return ax
+    return None
 
 def _to_angles_first(data, angles_deg):
     import numpy as np
@@ -12,7 +15,7 @@ def _to_angles_first(data, angles_deg):
         raise ValueError(f"Expected a 3D tilt series array, got shape {data.shape}")
     ax = _guess_angles_axis(data.shape, n_angles)
     if ax is None:
-        ax = 0  # common Tomviz layout
+        raise ValueError("No axis of the data %s matches the %d tilt angles" % (data.shape, n_angles))
     return np.moveaxis(data, ax, 0)  # (angles, detY, detX)
 
 def _make_saver(folder, every):
@@ -55,7 +58,7 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         self,
         dataset,
         use_slab=True,
-        slice_index=0,
+        slice_index=-1,
         slab_half_width=1,  # 1 => 3 slices total
         fista_iterations=15,
         tv_regul_param=1e-6,
@@ -76,9 +79,9 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         save = _make_saver(save_dir, save_every)
 
         data = dataset.active_scalars
+        if dataset.tilt_angles is None:
+            raise ValueError("This operator needs tilt angles. Set them first.")
         angles_deg = np.asarray(dataset.tilt_angles, dtype=np.float32)
-        if angles_deg.size == 0:
-            raise ValueError("dataset.tilt_angles is empty. This operator requires tilt angles.")
 
         # Standardize to (angles, detY, detX)
         # The GPU projector and regularizer read float32; float64 input gives all NaN.
@@ -92,7 +95,7 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         # Optionally restrict to a thin 3D slab in detY
         if use_slab:
             angles_count, detY, detX = data.shape
-            si = int(np.clip(slice_index, 0, detY - 1))
+            si = detY // 2 if int(slice_index) < 0 else min(int(slice_index), detY - 1)
             hw = max(0, int(slab_half_width))
 
             y0 = max(0, si - hw)
@@ -165,3 +168,6 @@ class TomobarFista(tomviz.operators.CancelableOperator):
 
         # Output: if slab mode, result is a smaller volume (only those detY slices).
         dataset.active_scalars = np.ascontiguousarray(cp.asnumpy(rec))
+        dataset.tilt_angles = None                       # no longer a tilt series
+        if dataset.spacing is not None:                  # (slices, depth, width)
+            dataset.spacing = (dataset.spacing[0], dataset.spacing[1], dataset.spacing[1])

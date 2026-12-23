@@ -19,10 +19,22 @@ def transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9):
     # Tomviz tilt series are (x, y, tilt): background strips are y-edges.
     n = int(max(1, min(edge_rows, data.shape[1] // 4)))
     strips = np.concatenate([data[:, :n, :], data[:, -n:, :]], axis=1)
-    background = np.median(strips, axis=(0, 1))  # one value per projection
+    strips = np.where(np.isfinite(strips), strips, np.nan)
+    if np.isnan(strips).all(axis=(0, 1)).any():
+        raise RuntimeError("A projection has no finite background pixels")
+    background = np.nanmedian(strips, axis=(0, 1))  # one value per projection
     out = data - background[np.newaxis, np.newaxis, :]
+    out[~np.isfinite(data)] = 0.0                   # one NaN would spoil the global scale
 
     if clip_negative:
+        above = float(np.maximum(out, 0).sum())
+        below = float(np.abs(out).sum()) - above
+        if below > 0.25 * (above + below):
+            print("NormalizeProjections: WARNING %.0f%% of the signal lies below the "
+                  "background and is set to 0, so a reconstruction from this will be "
+                  "poor. The sample must be brighter than its surroundings: use -log of "
+                  "an amplitude, check edge_rows, or use another channel."
+                  % (100 * below / (above + below)))
         out = np.maximum(out, 0.0)
 
     scale = float(np.percentile(out, scale_percentile))

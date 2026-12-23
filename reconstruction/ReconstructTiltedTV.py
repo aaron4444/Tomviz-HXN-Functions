@@ -198,4 +198,7 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
         out.active_name = ds.active_name
         out.tilt_angles = None
         out.tilt_axis = None
+        if ds.spacing is not None:       # depth has the detector's column spacing, not the tilt step
+            sx, sy = ds.spacing[:2]
+            out.spacing = (sx, sy, sx if int(rotation_axis) == 0 else sy)
         return {'volume': out}
