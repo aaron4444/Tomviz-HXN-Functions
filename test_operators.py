@@ -113,7 +113,8 @@ def check_voxel_spacing():
     """The tilt step must not be left as the depth of a voxel."""
     axis = dict(manual_axis=True, rotation_center=31.5)
     for name, values in (('ReconstructTiltedTV', dict(axis, n_iter=2)),
-                         ('ReconstructRESIRE', dict(axis, n_iter=2)), ('tomobar_slab2', {})):
+                         ('ReconstructRESIRE', dict(axis, n_iter=2)), ('tomobar_slab2', {}),
+                         ('ReconstructToMoBAR', dict(iterations=2))):
         out = run(name, tilt_series(), **values)
         assert tuple(out.spacing) == (10., 10., 10.), (name, out.spacing)
 
@@ -148,6 +149,121 @@ def check_stage_scale():
         print('  %s: angle shift %.3f deg, Z scale %.4f (true 0, 1.04)'
               % (name, shift_found, scale_found))
         assert abs(scale_found - 1.04) < 0.01 and abs(shift_found) < 0.5, name
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, OPERATORS / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_tomobar_methods():
+    """All methods and regularizers must agree with the other reconstruction, also with a
+    tilted, off-center axis."""
+    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    import tomobar_methods as T
+    data = tilt_series(jitter=0)
+    frames = [rotate(shift(f, (0, 2), order=1), 4, reshape=False, order=1)
+              for f in data.active_scalars.transpose(2, 0, 1)]
+    data.active_scalars = np.asfortranarray(np.stack(frames).transpose(1, 2, 0))
+    for tilt in (-4., 4.):
+        axis = dict(rotation_center=33.5, axis_tilt_deg=tilt, axis_reference_row=23.5)
+        other = run('ReconstructTiltedTV', data, manual_axis=True, tv_weight=0., **axis)
+        same = run('ReconstructToMoBAR', data, method=3, iterations=60, **axis)
+        wrong = run('ReconstructToMoBAR', data, method=3, iterations=60,
+                    **{**axis, 'axis_tilt_deg': -tilt})
+        a, b, c = (v.active_scalars[8:40].ravel() for v in (other, same, wrong))
+        match, opposite = np.corrcoef(a, b)[0, 1], np.corrcoef(a, c)[0, 1]
+        print('  axis tilt %+.0f: match with ReconstructTiltedTV %.3f, opposite tilt %.3f'
+              % (tilt, match, opposite))
+        assert match > 0.98 and match > opposite + 0.02, (match, opposite)
+    data = tilt_series(jitter=0)
+    reference = run('ReconstructToMoBAR', data, method=3, iterations=60).active_scalars
+    inside = reference > 0.3 * reference.max()       # FBP is negative around the object
+    cases = [(m, 0) for m in range(6)] + [(5, r) for r in range(1, len(T.REGULARIZERS))]
+    for m, r in cases:
+        out = run('ReconstructToMoBAR', data, method=m, regularizer=r,
+                  iterations=5 if m == 4 else 30).active_scalars
+        name = T.METHODS[m] if r == 0 else T.REGULARIZERS[r]
+        match = np.corrcoef(out.ravel(), reference.ravel())[0, 1]
+        brightness = out[inside].mean() / reference[inside].mean()
+        print('  %-16s match %.3f brightness %.3f' % (name, match, brightness))
+        assert out.dtype == np.float32 and match > 0.9 and abs(brightness - 1) < 0.1, name
+
+
+def deconvolution_inputs():
+    """Sharp squares blurred by a known, off-center probe on a finer grid, with noise."""
+    rng = np.random.default_rng(0)
+    truth = np.zeros((3, 60, 80), np.float32)
+    for x, y, a, value in ((15, 20, 6, 60), (40, 30, 4, 90), (30, 60, 9, 40), (44, 62, 2, 80)):
+        truth[:, x - a:x + a, y - a:y + a] += value
+    yy, xx = np.mgrid[:64, :64]
+    amplitude = np.exp(-((yy - 36)**2 + (xx - 29)**2) / (4 * 4.0**2))     # sigma 4 = 2 pixels
+    from scipy.ndimage import gaussian_filter
+    noisy = rng.poisson([gaussian_filter(t, 2) for t in truth]).astype(np.float32)
+    maps = Dataset({'Au': np.asfortranarray(noisy.transpose(1, 2, 0))}, 'Au')
+    maps.tilt_angles, maps.scan_ids = np.array([-1., 0., 1.]), np.array([7, 8, 9])
+    maps.spacing = (10., 10., 1.)
+    # Frames in another order, and one scan missing.
+    probe = Dataset({'Amplitude': np.asfortranarray(np.stack([amplitude] * 2, 2))}, 'Amplitude')
+    probe.scan_ids = np.array([9, 7])
+    probe.spacing = (1., 1., 1.)
+    return truth, noisy, {'volume': maps, 'probe': probe}
+
+
+def check_probe_deconvolution():
+    """Every method must recover sharp squares, at the right place and scan."""
+    truth, noisy, inputs = deconvolution_inputs()
+    module = load_script('ProbeDeconvolution')
+    code = json.loads((OPERATORS / 'ProbeDeconvolution.json').read_text(encoding='utf-8'))
+    code_dir = next(p['default'] for p in code['parameters'] if p['name'] == 'code_dir')
+
+    def deconvolve(**values):
+        node = module.ProbeDeconvolution()
+        node._execution_context = ExecutionContext()
+        return node.transform(inputs, code_dir=code_dir, **values)['volume']
+
+    try:
+        deconvolve()
+        raise AssertionError('a missing probe pixel size was accepted')
+    except ValueError as exc:
+        assert 'Probe pixel size' in str(exc)
+    before = np.linalg.norm(noisy[0] - truth[0])
+    for method in range(3):
+        out = deconvolve(method=method, probe_pixel_size=5., iterations=8 if method == 2 else 40)
+        assert list(out.scan_ids) == [7, 9] and list(out.tilt_angles) == [-1, 1]
+        after = np.linalg.norm(out.active_scalars[:, :, 0] - truth[0])
+        print('  method %d: error %.2f of the measured map' % (method, after / before))
+        assert after < 0.8 * before, method
+    fine = deconvolve(probe_pixel_size=5., upsampling=2)
+    assert fine.active_scalars.shape == (120, 160, 2) and fine.spacing == (5., 5., 1.)
+    small = fine.active_scalars[:, :, 0].reshape(60, 2, 80, 2).mean((1, 3))
+    assert np.linalg.norm(small - truth[0]) < 0.8 * before
+
+
+def check_previews():
+    """Every button of both panels must give images whose settings can be used."""
+    _, _, two = deconvolution_inputs()
+    for name, inputs, extra in (
+            ('ReconstructToMoBAR', {'volume': tilt_series()}, {}),
+            ('ProbeDeconvolution', two, dict(probe_pixel_size=5., iterations=5))):
+        spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
+        values = {p['name']: p.get('default') for p in spec['parameters']}
+        controls = {p['name']: p['default'] for p in spec['preview']['controls']}
+        module = load_script(name)
+        for action in (a['name'] for a in spec['preview']['actions']):
+            shown = []
+
+            def show(image, label, facts='', parameters=None, reference=False, progress=None):
+                assert image.ndim == 2 and np.isfinite(image).all(), label
+                assert set(parameters or {}) <= set(values), parameters
+                shown.append(label)
+            result = module.preview(action, inputs, {**values, **extra}, controls, show,
+                                    lambda: None)
+            assert shown and len(set(shown)) == len(shown), (action, shown)
+            assert result['message'] and set(result.get('parameters') or {}) <= set(values)
+            print('  %s, %s: %d images. %s' % (name, action, len(shown), result['message']))
 
 
 def check_tester_window():
@@ -196,6 +312,7 @@ def main():
             ('MLLStageCorrection', dict(angle_shift=0.5, scale_z=1.05)),
             ('transpose', dict(axes='[1,0,2]')),
             ('tomobar_slab2', dict(slice_index=24, save_every=5, save_dir=tmp)),
+            ('ReconstructToMoBAR', dict(axis_file=axis, save_every=10, save_dir=tmp)),
         ]
         for name, overrides in cases:
             print('\n=====', name, flush=True)
@@ -220,7 +337,8 @@ def main():
         cancelable = ('AlignCoMCrossCorrelation', 'AlignTomographyStack',
                       'ResampleSavedTransforms', 'GenfireAngularRefinement',
                       'MLLStageCorrection', 'FindRotationCenter', 'FindRotationAxis',
-                      'ReconstructTiltedTV', 'ReconstructRESIRE', 'tomobar_slab2')
+                      'ReconstructTiltedTV', 'ReconstructRESIRE', 'tomobar_slab2',
+                      'ReconstructToMoBAR')
         for name in cancelable:
             data = tilt_series()
             before = data.active_scalars.copy()
@@ -231,7 +349,8 @@ def main():
             if not stopped:
                 failed.append('cancel ' + name)
     for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
-                  check_voxel_spacing, check_stage_scale, check_tester_window):
+                  check_voxel_spacing, check_stage_scale, check_tomobar_methods,
+                  check_probe_deconvolution, check_previews, check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)

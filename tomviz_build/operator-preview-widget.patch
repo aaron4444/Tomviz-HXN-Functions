@@ -1,0 +1,1383 @@
+diff --git a/tests/cxx/CMakeLists.txt b/tests/cxx/CMakeLists.txt
+index b9266959..0a8dabfa 100644
+--- a/tests/cxx/CMakeLists.txt
++++ b/tests/cxx/CMakeLists.txt
+@@ -60,6 +60,7 @@ add_cxx_test(PythonEnvironmentCheck)
+ add_cxx_test(AutoExecute)
+ add_cxx_test(NodeDefinition)
+ add_cxx_test(StageScalingWidget)
++add_cxx_test(OperatorPreviewWidget)
+ add_cxx_test(TiltSeriesSinogram)
+ add_cxx_test(LabelSelection)
+ add_cxx_test(LabelMapSurface)
+diff --git a/tests/cxx/OperatorPreviewWidgetTest.cxx b/tests/cxx/OperatorPreviewWidgetTest.cxx
+new file mode 100644
+index 00000000..89e99109
+--- /dev/null
++++ b/tests/cxx/OperatorPreviewWidgetTest.cxx
+@@ -0,0 +1,188 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#include <gtest/gtest.h>
++
++#include "OperatorPreviewWidget.h"
++#include "pipeline/PortData.h"
++#include "pipeline/PortType.h"
++#include "pipeline/data/VolumeData.h"
++
++#include <vtkFloatArray.h>
++#include <vtkImageData.h>
++#include <vtkNew.h>
++#include <vtkPointData.h>
++#include <vtkSmartPointer.h>
++
++#include <QComboBox>
++#include <QDoubleSpinBox>
++#include <QFile>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QLabel>
++#include <QPushButton>
++#include <QTest>
++
++#include "TomvizTest.h"
++
++using tomviz::OperatorPreviewWidget;
++using tomviz::pipeline::PortData;
++using tomviz::pipeline::PortType;
++using tomviz::pipeline::VolumeData;
++
++namespace {
++
++const char* DESCRIPTION = R"({
++  "schemaVersion": 2, "name": "Fake", "widget": "OperatorPreviewWidget",
++  "tomviz_pipeline_env": "@ENV@",
++  "parameters": [
++    {"name": "strength", "label": "Strength", "type": "double", "default": 1.5,
++     "minimum": 0.0, "maximum": 10.0, "precision": 3},
++    {"name": "mode", "label": "Mode", "type": "enumeration", "default": 0,
++     "options": [{"A": 0}, {"B": 1}]}],
++  "preview": {
++    "controls": [{"name": "slice", "label": "Slice", "type": "int",
++                  "default": 2, "minimum": 0, "maximum": 10}],
++    "actions": [{"name": "many", "label": "Many"},
++                {"name": "fail", "label": "Fail"},
++                {"name": "hang", "label": "Hang"}]}})";
++
++// Checks what arrived, so a wrong axis order or angle fails the test.
++const char* SCRIPT = R"(
++import time
++import numpy as np
++import tomviz.nodes
++
++def preview(action, inputs, parameters, controls, show, check):
++    print('prints must not reach the panel')
++    data = inputs['volume']
++    if action == 'fail':
++        raise ValueError('the reason')
++    if action == 'hang':
++        time.sleep(600)
++    a = data.active_scalars
++    assert a.shape == (6, 5, 4) and a[5, 0, 0] == 5 and a[0, 1, 0] == 6, a.shape
++    assert list(data.tilt_angles) == [-1, 0, 1, 2]
++    assert controls == {'slice': 2} and parameters['mode'] == 0
++    for i in range(3):
++        show(a[:, :, i], 'image %d' % i, facts='fact',
++             parameters={'strength': 2.0 + i, 'mode': 1}, progress=(i + 1, 3))
++    return {'message': 'finished', 'best': 'image 1'}
++)";
++
++QMap<QString, PortData> makeInputs()
++{
++  vtkNew<vtkImageData> image;
++  image->SetDimensions(6, 5, 4);
++  image->AllocateScalars(VTK_FLOAT, 1);
++  image->GetPointData()->GetScalars()->SetName("intensity");
++  auto* p = static_cast<float*>(image->GetScalarPointer());
++  for (int i = 0; i < 6 * 5 * 4; ++i) {
++    p[i] = float(i);
++  }
++  VolumeData::setTiltAngles(image, { -1, 0, 1, 2 });
++  QMap<QString, PortData> inputs;
++  inputs["volume"] =
++    PortData(std::make_shared<VolumeData>(
++               vtkSmartPointer<vtkImageData>(image.GetPointer())),
++             PortType::Volume);
++  return inputs;
++}
++
++QString text(OperatorPreviewWidget& widget)
++{
++  return widget.findChild<QLabel*>("status")->text();
++}
++
++QPushButton* button(OperatorPreviewWidget& widget, const char* name)
++{
++  return widget.findChild<QPushButton*>(name);
++}
++
++void press(OperatorPreviewWidget& widget, const char* name)
++{
++  button(widget, name)->click();
++  ASSERT_FALSE(button(widget, name)->isEnabled());
++  ASSERT_TRUE(QTest::qWaitFor(
++    [&]() { return button(widget, name)->isEnabled(); }, 60000));
++}
++
++} // namespace
++
++TEST(OperatorPreviewWidgetTest, FormWorksWithoutAnEnvironment)
++{
++  tomviz_test::ensureQApp();
++  OperatorPreviewWidget widget(makeInputs());
++  widget.setScript(SCRIPT);
++  widget.setJSONDescription(QString(DESCRIPTION).replace("@ENV@", "nowhere"));
++  QMap<QString, QVariant> values;
++  widget.getValues(values);
++  EXPECT_EQ(values.keys(), QStringList({ "mode", "strength" }));
++  EXPECT_DOUBLE_EQ(values["strength"].toDouble(), 1.5);
++  widget.setValues({ { "strength", 3.25 } });
++  widget.getValues(values);
++  EXPECT_DOUBLE_EQ(values["strength"].toDouble(), 3.25);
++  EXPECT_EQ(values["mode"].toInt(), 0);
++
++  press(widget, "action_many");
++  EXPECT_TRUE(text(widget).contains("No Python environment"));
++}
++
++// Needs an environment with numpy and tomviz-pipeline.
++class OperatorPreviewWorkerTest : public testing::Test
++{
++protected:
++  void SetUp() override
++  {
++    env = qEnvironmentVariable("TOMVIZ_TEST_ENV");
++    if (env.isEmpty()) {
++      GTEST_SKIP() << "TOMVIZ_TEST_ENV is not set";
++    }
++    tomviz_test::ensureQApp();
++    widget.reset(new OperatorPreviewWidget(makeInputs()));
++    widget->setScript(SCRIPT);
++    widget->setJSONDescription(
++      QString(DESCRIPTION).replace("@ENV@", env.replace('\\', '/')));
++    widget->show();
++  }
++  QString env;
++  QScopedPointer<OperatorPreviewWidget> widget;
++};
++
++TEST_F(OperatorPreviewWorkerTest, ImagesAndSettingsArrive)
++{
++  press(*widget, "action_many");
++  ASSERT_EQ(text(*widget), "finished");
++  EXPECT_EQ(widget->findChild<QWidget*>("canvas")->children().size(), 3);
++  button(*widget, "useSettings")->click(); // the best one is selected
++  QMap<QString, QVariant> values;
++  widget->getValues(values);
++  EXPECT_DOUBLE_EQ(values["strength"].toDouble(), 3.0);
++  EXPECT_EQ(values["mode"].toInt(), 1);
++  for (int view : { 1, 2, 0 }) {
++    widget->findChild<QComboBox*>("view")->setCurrentIndex(view);
++    EXPECT_FALSE(widget->grab().isNull());
++  }
++}
++
++TEST_F(OperatorPreviewWorkerTest, FailsStopsAndContinues)
++{
++  press(*widget, "action_fail");
++  EXPECT_EQ(text(*widget), "Failed: the reason");
++
++  button(*widget, "action_hang")->click();
++  QTest::qWait(300);
++  button(*widget, "stop")->click();
++  EXPECT_EQ(text(*widget), "Stopped.");
++  EXPECT_TRUE(button(*widget, "action_hang")->isEnabled());
++
++  press(*widget, "action_many");
++  EXPECT_EQ(text(*widget), "finished");
++}
++
++TEST_F(OperatorPreviewWorkerTest, ClosingWhileRunning)
++{
++  button(*widget, "action_hang")->click();
++  QTest::qWait(300);
++  widget.reset(); // must not crash or wait for the script
++}
+diff --git a/tomviz/Behaviors.cxx b/tomviz/Behaviors.cxx
+index 89f686a9..3cdd7943 100644
+--- a/tomviz/Behaviors.cxx
++++ b/tomviz/Behaviors.cxx
+@@ -15,6 +15,7 @@
+ #include "ThresholdRangeWidget.h"
+ #include "ShiftRotationCenterWidget.h"
+ #include "StageScalingWidget.h"
++#include "OperatorPreviewWidget.h"
+ #include "MLLStageFixWidget.h"
+ #include "RotateAlignWidget.h"
+ #include "CustomNodeWidgetRegistry.h"
+@@ -131,6 +132,8 @@ void Behaviors::registerCustomOperatorUIs()
+     "RotationAlignWidget", /*needsData=*/true);
+   registerCustomNodeWidget<ShiftRotationCenterWidget>(
+     "ShiftRotationCenterWidget", /*needsData=*/true);
++  registerCustomNodeWidget<OperatorPreviewWidget>(
++    "OperatorPreviewWidget", /*needsData=*/true);
+   registerCustomNodeWidget<StageScalingWidget>(
+     "StageScalingWidget", /*needsData=*/true);
+   registerCustomNodeWidget<MLLStageFixWidget>(
+diff --git a/tomviz/CMakeLists.txt b/tomviz/CMakeLists.txt
+index 961d9680..a686c17e 100644
+--- a/tomviz/CMakeLists.txt
++++ b/tomviz/CMakeLists.txt
+@@ -101,6 +101,8 @@ set(SOURCES
+   ShiftRotationCenterWidget.cxx
+   ShiftRotationCenterWidget.h
+   StageScalingWidget.cxx
++  OperatorPreviewWidget.cxx
++  OperatorPreviewWidget.h
+   StageScalingWidget.h
+   MLLStageFixWidget.cxx
+   MLLStageFixWidget.h
+@@ -556,6 +558,7 @@ set(python_files
+   BinaryClose.py
+   DummyMolecule.py
+   DeconvolutionDenoise.py
++  OperatorPreviewWorker.py
+   SimilarityMetrics.py
+   ElastixRegistration.py
+   LabelObjectAttributes.py
+diff --git a/tomviz/OperatorPreviewWidget.cxx b/tomviz/OperatorPreviewWidget.cxx
+new file mode 100644
+index 00000000..ca56e1ee
+--- /dev/null
++++ b/tomviz/OperatorPreviewWidget.cxx
+@@ -0,0 +1,950 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#include "OperatorPreviewWidget.h"
++
++#include "Utilities.h"
++#include "pipeline/ExternalNodeExecutor.h"
++#include "pipeline/Node.h"
++#include "pipeline/NodePropertiesWidget.h"
++#include "pipeline/PythonEnvironmentCheck.h"
++#include "pipeline/data/VolumeData.h"
++
++#include <vtkDataArray.h>
++#include <vtkImageData.h>
++#include <vtkPointData.h>
++#include <vtkSmartPointer.h>
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDir>
++#include <QFile>
++#include <QFutureWatcher>
++#include <QGridLayout>
++#include <QHBoxLayout>
++#include <QImage>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QLabel>
++#include <QMouseEvent>
++#include <QPainter>
++#include <QPointer>
++#include <QProcess>
++#include <QProgressBar>
++#include <QPushButton>
++#include <QScrollArea>
++#include <QScrollBar>
++#include <QSlider>
++#include <QSplitter>
++#include <QTemporaryDir>
++#include <QVBoxLayout>
++#include <QtConcurrent>
++
++#include <algorithm>
++#include <cmath>
++#include <functional>
++#include <vector>
++
++namespace tomviz {
++
++namespace {
++
++const char* PREFIX = "@tomviz-preview ";
++
++struct Preview
++{
++  int width = 0;
++  int height = 0;
++  std::vector<float> pixels;
++  float low = 0;
++  float high = 1;
++  QString label;
++  QString facts;
++  QJsonObject parameters;
++  bool reference = false;
++};
++
++/// Range without the few most extreme pixels.
++void setRange(Preview& p)
++{
++  auto sorted = p.pixels;
++  if (sorted.empty()) {
++    return;
++  }
++  auto at = [&sorted](double f) {
++    auto it = sorted.begin() + static_cast<size_t>(f * (sorted.size() - 1));
++    std::nth_element(sorted.begin(), it, sorted.end());
++    return *it;
++  };
++  p.low = at(0.003);
++  p.high = at(0.997);
++  if (!(p.high > p.low)) {
++    p.high = p.low + 1;
++  }
++}
++
++QImage toImage(const Preview& p, float low, float high)
++{
++  QImage image(p.width, p.height, QImage::Format_Grayscale8);
++  float scale = 255.0f / std::max(high - low, 1e-30f);
++  for (int y = 0; y < p.height; ++y) {
++    uchar* line = image.scanLine(y);
++    const float* source = p.pixels.data() + size_t(y) * p.width;
++    for (int x = 0; x < p.width; ++x) {
++      line[x] = uchar(std::clamp((source[x] - low) * scale, 0.0f, 255.0f));
++    }
++  }
++  return image;
++}
++
++/// a - b: blue where a is lower, white where equal, red where it is higher.
++QImage differenceImage(const Preview& a, const Preview& b, float range)
++{
++  if (a.width != b.width || a.height != b.height) {
++    return QImage();
++  }
++  QImage image(a.width, a.height, QImage::Format_RGB32);
++  for (int y = 0; y < a.height; ++y) {
++    auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
++    size_t row = size_t(y) * a.width;
++    for (int x = 0; x < a.width; ++x) {
++      float d = std::clamp((a.pixels[row + x] - b.pixels[row + x]) / range,
++                           -1.0f, 1.0f);
++      int fade = int(255 * (1 - std::abs(d)));
++      line[x] = d > 0 ? qRgb(255, fade, fade) : qRgb(fade, fade, 255);
++    }
++  }
++  return image;
++}
++
++QString numpyType(vtkDataArray* array)
++{
++  int type = array->GetDataType();
++  int size = array->GetDataTypeSize();
++  char kind = 'i';
++  if (type == VTK_FLOAT || type == VTK_DOUBLE) {
++    kind = 'f';
++  } else if (type == VTK_UNSIGNED_CHAR || type == VTK_UNSIGNED_SHORT ||
++             type == VTK_UNSIGNED_INT || type == VTK_UNSIGNED_LONG ||
++             type == VTK_UNSIGNED_LONG_LONG) {
++    kind = 'u';
++  }
++  return QString("%1%2").arg(kind).arg(size);
++}
++
++struct Written
++{
++  QJsonObject inputs;
++  QString error;
++};
++
++/// Runs in a background thread; only reads the image data.
++Written writeInputs(QMap<QString, vtkSmartPointer<vtkImageData>> images,
++                    QString folder)
++{
++  using pipeline::VolumeData;
++  Written out;
++  int count = 0;
++  for (auto it = images.constBegin(); it != images.constEnd(); ++it) {
++    vtkImageData* image = it.value();
++    int* dims = image->GetDimensions();
++    double* spacing = image->GetSpacing();
++    QJsonArray arrays;
++    auto* points = image->GetPointData();
++    for (int i = 0; i < points->GetNumberOfArrays(); ++i) {
++      auto* array = points->GetArray(i);
++      if (!array || array->GetNumberOfComponents() != 1) {
++        continue;
++      }
++      QString path = QDir(folder).filePath(QString("input%1.raw").arg(count++));
++      QFile file(path);
++      qint64 bytes =
++        qint64(array->GetNumberOfTuples()) * array->GetDataTypeSize();
++      if (!file.open(QIODevice::WriteOnly) ||
++          file.write(static_cast<const char*>(array->GetVoidPointer(0)),
++                     bytes) != bytes) {
++        out.error = QString("Could not write the preview data to %1: %2")
++                      .arg(folder, file.errorString());
++        return out;
++      }
++      arrays.append(QJsonObject{ { "name", QString(array->GetName()) },
++                                 { "file", path },
++                                 { "dtype", numpyType(array) } });
++    }
++    QJsonObject entry{
++      { "shape", QJsonArray{ dims[0], dims[1], dims[2] } },
++      { "spacing", QJsonArray{ spacing[0], spacing[1], spacing[2] } },
++      { "arrays", arrays }
++    };
++    if (auto* active = points->GetScalars()) {
++      entry["active"] = QString(active->GetName());
++    }
++    if (VolumeData::hasTiltAngles(image)) {
++      QJsonArray angles;
++      for (double a : VolumeData::getTiltAngles(image)) {
++        angles.append(a);
++      }
++      entry["tilt_angles"] = angles;
++    }
++    if (VolumeData::hasScanIds(image)) {
++      QJsonArray ids;
++      for (int id : VolumeData::getScanIds(image)) {
++        ids.append(id);
++      }
++      entry["scan_ids"] = ids;
++    }
++    out.inputs[it.key()] = entry;
++  }
++  return out;
++}
++
++/// One image with its caption.
++class Tile : public QWidget
++{
++public:
++  Tile(QWidget* p) : QWidget(p) { setCursor(Qt::PointingHandCursor); }
++
++  std::function<void()> clicked;
++  std::function<void()> doubleClicked;
++  QImage image;
++  QString title;
++  QString facts;
++  bool selected = false;
++
++  void setImageSize(int size)
++  {
++    m_size = size;
++    double aspect = image.isNull() ? 1.0 : double(image.height()) / image.width();
++    m_height = std::clamp(int(size * aspect), size / 3, size * 2);
++    QFontMetrics metrics(font());
++    int text = metrics
++                 .boundingRect(0, 0, size, 1000, Qt::TextWordWrap, facts)
++                 .height();
++    setFixedSize(size + 8, m_height + metrics.height() + text + 14);
++    update();
++  }
++
++protected:
++  void paintEvent(QPaintEvent*) override
++  {
++    QPainter painter(this);
++    if (selected) {
++      painter.fillRect(rect(), palette().highlight());
++    }
++    painter.setPen(palette().color(selected ? QPalette::HighlightedText
++                                            : QPalette::WindowText));
++    QFont bold = font();
++    bold.setBold(true);
++    painter.setFont(bold);
++    QFontMetrics metrics(bold);
++    int line = metrics.height();
++    painter.drawText(QRect(4, 2, m_size, line), Qt::AlignCenter,
++                     metrics.elidedText(title, Qt::ElideRight, m_size));
++    QRect area(4, line + 4, m_size, m_height);
++    if (image.isNull()) {
++      painter.drawText(area, Qt::AlignCenter | Qt::TextWordWrap,
++                       "Different size:\nno difference image");
++    } else {
++      // Whole measured pixels when enlarging, smooth when reducing.
++      auto size = image.size().scaled(area.size(), Qt::KeepAspectRatio);
++      painter.setRenderHint(QPainter::SmoothPixmapTransform,
++                            size.width() < image.width());
++      QRect target(QPoint(0, 0), size);
++      target.moveCenter(area.center());
++      painter.drawImage(target, image);
++    }
++    painter.setFont(font());
++    painter.drawText(QRect(4, area.bottom() + 4, m_size, height()),
++                     Qt::AlignHCenter | Qt::TextWordWrap, facts);
++  }
++
++  void mousePressEvent(QMouseEvent*) override
++  {
++    if (clicked) {
++      clicked();
++    }
++  }
++  void mouseDoubleClickEvent(QMouseEvent*) override
++  {
++    if (doubleClicked) {
++      doubleClicked();
++    }
++  }
++
++private:
++  int m_size = 200;
++  int m_height = 200;
++};
++
++class ResizingScrollArea : public QScrollArea
++{
++public:
++  std::function<void()> resized;
++
++protected:
++  void resizeEvent(QResizeEvent* event) override
++  {
++    QScrollArea::resizeEvent(event);
++    if (resized) {
++      resized();
++    }
++  }
++};
++
++} // namespace
++
++class OperatorPreviewWidget::Internal : public QObject
++{
++public:
++  enum View
++  {
++    Images,
++    Differences,
++    Closeup
++  };
++
++  OperatorPreviewWidget* parent;
++  QMap<QString, vtkSmartPointer<vtkImageData>> images;
++  QList<pipeline::PortScalars> scalars;
++  std::function<QString()> script;
++  QJsonObject description;
++  QPointer<pipeline::Node> node;
++
++  QPointer<pipeline::NodePropertiesWidget> form;
++  QPointer<pipeline::NodePropertiesWidget> controls;
++  QScrollArea* formArea;
++  QVBoxLayout* controlsLayout;
++  QGridLayout* buttonsLayout;
++  QList<QPushButton*> buttons;
++  QPushButton* cancelButton;
++  QPushButton* useButton;
++  QPushButton* referenceButton;
++  QComboBox* view;
++  QCheckBox* sameScale;
++  QSlider* brightness;
++  QSlider* zoom;
++  QProgressBar* busy;
++  QLabel* status;
++  ResizingScrollArea* gallery;
++  QWidget* canvas;
++
++  std::vector<Preview> previews;
++  QList<Tile*> tiles;
++  int selected = -1;
++  int reference = 0;
++  bool layingOut = false;
++
++  QScopedPointer<QTemporaryDir> folder;
++  QScopedPointer<QProcess> process;
++  QFutureWatcher<Written> writer;
++  bool haveInputs = false;
++  QJsonObject writtenInputs;
++  QJsonObject pending;
++  QByteArray errorOutput;
++  bool running = false;
++
++  Internal(OperatorPreviewWidget* p) : parent(p) { build(); }
++
++  ~Internal() override
++  {
++    writer.waitForFinished();
++    stopProcess();
++  }
++
++  void build()
++  {
++    view = new QComboBox(parent);
++    view->setObjectName("view");
++    view->addItems({ "Images", "Difference from reference",
++                     "Selected and reference, large" });
++    sameScale = new QCheckBox("Same brightness scale", parent);
++    sameScale->setChecked(true);
++    sameScale->setToolTip("Off: every image uses its own full range.");
++    auto slider = [this](int low, int high, int value) {
++      auto* s = new QSlider(Qt::Horizontal, parent);
++      s->setRange(low, high);
++      s->setValue(value);
++      s->setFixedWidth(100);
++      return s;
++    };
++    brightness = slider(-100, 100, 0);
++    zoom = slider(100, 700, 210);
++    zoom->setObjectName("zoom");
++
++    auto* top = new QHBoxLayout;
++    top->addWidget(view);
++    top->addWidget(sameScale);
++    top->addWidget(new QLabel("Brightness", parent));
++    top->addWidget(brightness);
++    top->addWidget(new QLabel("Size", parent));
++    top->addWidget(zoom);
++    top->addStretch(1);
++
++    gallery = new ResizingScrollArea;
++    gallery->setWidgetResizable(false);
++    gallery->setMinimumSize(420, 320);
++    canvas = new QWidget;
++    canvas->setObjectName("canvas");
++    gallery->setWidget(canvas);
++
++    useButton = new QPushButton("Use these settings", parent);
++    useButton->setObjectName("useSettings");
++    useButton->setToolTip("Copies the selected image's settings to the form.");
++    referenceButton = new QPushButton("Set as reference", parent);
++    referenceButton->setObjectName("setReference");
++    cancelButton = new QPushButton("Stop", parent);
++    cancelButton->setObjectName("stop");
++    busy = new QProgressBar(parent);
++    busy->setTextVisible(false);
++    busy->setMaximumHeight(12);
++    auto* bottom = new QHBoxLayout;
++    bottom->addWidget(useButton);
++    bottom->addWidget(referenceButton);
++    bottom->addWidget(busy, 1);
++    bottom->addWidget(cancelButton);
++
++    status = new QLabel(parent);
++    status->setObjectName("status");
++    status->setWordWrap(true);
++    status->setAlignment(Qt::AlignLeft | Qt::AlignTop);
++    status->setMinimumHeight(3 * status->fontMetrics().lineSpacing());
++    status->setTextInteractionFlags(Qt::TextSelectableByMouse);
++
++    auto* left = new QWidget;
++    auto* leftLayout = new QVBoxLayout(left);
++    leftLayout->setContentsMargins(0, 0, 0, 0);
++    leftLayout->addLayout(top);
++    leftLayout->addWidget(gallery, 1);
++    leftLayout->addWidget(status);
++    leftLayout->addLayout(bottom);
++
++    formArea = new QScrollArea;
++    formArea->setWidgetResizable(true);
++    formArea->setFrameShape(QFrame::NoFrame);
++    auto* right = new QWidget;
++    auto* rightLayout = new QVBoxLayout(right);
++    rightLayout->setContentsMargins(0, 0, 0, 0);
++    rightLayout->addWidget(formArea, 1);
++    controlsLayout = new QVBoxLayout;
++    buttonsLayout = new QGridLayout;
++    rightLayout->addLayout(controlsLayout);
++    rightLayout->addLayout(buttonsLayout);
++
++    auto* splitter = new QSplitter(Qt::Horizontal, parent);
++    splitter->addWidget(left);
++    splitter->addWidget(right);
++    splitter->setStretchFactor(0, 3);
++    splitter->setStretchFactor(1, 2);
++    splitter->setChildrenCollapsible(false);
++    auto* layout = new QVBoxLayout(parent);
++    layout->setContentsMargins(0, 0, 0, 0);
++    layout->addWidget(splitter);
++    parent->setMinimumSize(900, 560);
++
++    connect(view, &QComboBox::currentIndexChanged, this, [this]() { draw(); });
++    connect(sameScale, &QCheckBox::toggled, this, [this]() { draw(); });
++    connect(brightness, &QSlider::valueChanged, this, [this]() { draw(); });
++    connect(zoom, &QSlider::valueChanged, this, [this]() { arrange(); });
++    gallery->resized = [this]() { arrange(); };
++    connect(useButton, &QPushButton::clicked, this,
++            [this]() { useSelected(); });
++    connect(referenceButton, &QPushButton::clicked, this, [this]() {
++      if (selected >= 0) {
++        reference = selected;
++        draw();
++      }
++    });
++    connect(cancelButton, &QPushButton::clicked, this, [this]() {
++      stopProcess();
++      finish("Stopped.");
++    });
++    connect(&writer, &QFutureWatcher<Written>::finished, this, [this]() {
++      auto written = writer.result();
++      if (!written.error.isEmpty()) {
++        finish(written.error);
++        return;
++      }
++      writtenInputs = written.inputs;
++      haveInputs = true;
++      if (running) {
++        startProcess();
++      }
++    });
++    updateState();
++  }
++
++  // --- Form ---------------------------------------------------------------
++
++  void setDescription(const QString& json)
++  {
++    auto values = form ? form->values() : QMap<QString, QVariant>();
++    description = QJsonDocument::fromJson(json.toUtf8()).object();
++    buildForm(values);
++
++    auto preview = description["preview"].toObject();
++    delete controls;
++    QJsonObject object{ { "name", "preview" },
++                        { "parameters", preview["controls"].toArray() } };
++    controls = new pipeline::NodePropertiesWidget(
++      QString::fromUtf8(QJsonDocument(object).toJson()), {}, scalars, parent);
++    controlsLayout->addWidget(controls);
++
++    qDeleteAll(buttons);
++    buttons.clear();
++    for (const auto& value : preview["actions"].toArray()) {
++      auto action = value.toObject();
++      auto name = action["name"].toString();
++      auto* button = new QPushButton(action["label"].toString(name), parent);
++      button->setObjectName("action_" + name);
++      button->setToolTip(action["description"].toString());
++      button->setAutoDefault(false);
++      connect(button, &QPushButton::clicked, this,
++              [this, name]() { run(name); });
++      buttonsLayout->addWidget(button, buttons.size() / 2, buttons.size() % 2);
++      buttons.append(button);
++    }
++    if (previews.empty() && !running) {
++      status->setText(buttons.isEmpty()
++                        ? "This operator has no previews."
++                        : "Press a button on the right to see previews here.");
++    }
++    updateState();
++  }
++
++  void buildForm(const QMap<QString, QVariant>& values)
++  {
++    int scroll = formArea->verticalScrollBar()->value();
++    form = new pipeline::NodePropertiesWidget(
++      QString::fromUtf8(QJsonDocument(description).toJson()), values, scalars);
++    formArea->setWidget(form); // deletes the previous one
++    formArea->setMinimumWidth(form->minimumSizeHint().width() + 24);
++    formArea->verticalScrollBar()->setValue(scroll);
++  }
++
++  void changeValues(const QJsonObject& changes)
++  {
++    if (!form || changes.isEmpty()) {
++      return;
++    }
++    auto values = form->values();
++    for (auto it = changes.begin(); it != changes.end(); ++it) {
++      values[it.key()] = it.value().toVariant();
++    }
++    buildForm(values);
++  }
++
++  void useSelected()
++  {
++    if (selected < 0) {
++      return;
++    }
++    const auto& preview = previews[selected];
++    changeValues(preview.parameters);
++    status->setText(
++      QString("The form now has the settings of \"%1\".").arg(preview.label));
++  }
++
++  // --- Running ------------------------------------------------------------
++
++  QString environment() const
++  {
++    if (node) {
++      if (auto* external = qobject_cast<pipeline::ExternalNodeExecutor*>(
++            node->nodeExecutor())) {
++        return external->envPath();
++      }
++    }
++    return description["tomviz_pipeline_env"].toString();
++  }
++
++  void run(const QString& action)
++  {
++    if (running || !form) {
++      return;
++    }
++    if (images.isEmpty()) {
++      status->setText("No input data available.");
++      return;
++    }
++    pending = QJsonObject{
++      { "command", "run" },
++      { "action", action },
++      { "script", script() },
++      { "parameters", QJsonObject::fromVariantMap(form->values()) },
++      { "controls", QJsonObject::fromVariantMap(controls->values()) }
++    };
++    clear();
++    running = true;
++    errorOutput.clear();
++    busy->setRange(0, 0);
++    updateState();
++    if (process && process->state() == QProcess::Running) {
++      status->setText("Calculating...");
++      sendPending();
++      return;
++    }
++    status->setText("Starting the operator's Python environment...");
++    if (haveInputs) {
++      startProcess();
++    } else if (!writer.isRunning()) {
++      folder.reset(new QTemporaryDir);
++      if (!folder->isValid()) {
++        finish("Could not make a temporary folder: " + folder->errorString());
++        return;
++      }
++      writer.setFuture(QtConcurrent::run(writeInputs, images, folder->path()));
++    }
++  }
++
++  void startProcess()
++  {
++    auto root = pipeline::PythonEnvironmentCheck::resolveEnvironmentRoot(
++      environment());
++    if (root.isEmpty()) {
++      finish(QString("No Python environment found at \"%1\". Set it on the "
++                     "Environment tab, or run setup_operators.py.")
++               .arg(environment()));
++      return;
++    }
++    auto worker = QDir(folder->path()).filePath("worker.py");
++    QFile file(worker);
++    auto source = readInPythonScript("OperatorPreviewWorker").toUtf8();
++    if (source.isEmpty() || !file.open(QIODevice::WriteOnly) ||
++        file.write(source) != source.size()) {
++      finish("Could not prepare the preview script.");
++      return;
++    }
++    file.close();
++
++    QString python;
++    for (const char* name :
++         { "python.exe", "Scripts/python.exe", "bin/python" }) {
++      python = QDir(root).filePath(name);
++      if (QFile::exists(python)) {
++        break;
++      }
++    }
++    stopProcess();
++    process.reset(new QProcess);
++    process->setProcessEnvironment(
++      pipeline::PythonEnvironmentCheck::childProcessEnvironment(root));
++    auto* p = process.data();
++    connect(p, &QProcess::readyReadStandardOutput, this, [this, p]() {
++      while (p == process.data() && p->canReadLine()) {
++        receive(p->readLine());
++      }
++    });
++    connect(p, &QProcess::readyReadStandardError, this, [this, p]() {
++      errorOutput = (errorOutput + p->readAllStandardError()).right(4000);
++    });
++    connect(p, &QProcess::errorOccurred, this, [this, p](auto error) {
++      if (p == process.data() && error == QProcess::FailedToStart) {
++        finish("Could not start Python: " + p->errorString());
++      }
++    });
++    connect(p, &QProcess::finished, this, [this, p]() {
++      if (p == process.data() && running) {
++        auto lines = QString::fromUtf8(errorOutput).trimmed().split('\n');
++        finish("The preview process ended unexpectedly: " +
++               lines.last().trimmed());
++      }
++    });
++    p->start(python, { "-u", worker });
++    send(QJsonObject{ { "command", "load" },
++                      { "folder", folder->path() },
++                      { "inputs", writtenInputs } });
++    status->setText("Calculating...");
++    sendPending();
++  }
++
++  void send(const QJsonObject& command)
++  {
++    process->write(QJsonDocument(command).toJson(QJsonDocument::Compact) +
++                   "\n");
++  }
++
++  void sendPending()
++  {
++    send(pending);
++    pending = QJsonObject();
++  }
++
++  void stopProcess()
++  {
++    if (!process) {
++      return;
++    }
++    // Disconnected first: ending it here is not a failure to report.
++    QScopedPointer<QProcess> old(process.take());
++    old->disconnect();
++    if (old->state() != QProcess::NotRunning) {
++      old->kill();
++      old->waitForFinished(5000);
++    }
++  }
++
++  void receive(const QByteArray& line)
++  {
++    if (!line.startsWith(PREFIX) || !running) {
++      return;
++    }
++    auto message =
++      QJsonDocument::fromJson(line.mid(int(qstrlen(PREFIX)))).object();
++    auto type = message["type"].toString();
++    if (type == "image") {
++      addImage(message);
++    } else if (type == "error") {
++      finish("Failed: " + message["message"].toString());
++    } else if (type == "done") {
++      auto best = message["best"].toString();
++      for (size_t i = 0; i < previews.size() && !best.isEmpty(); ++i) {
++        if (previews[i].label == best) {
++          select(int(i));
++        }
++      }
++      changeValues(message["parameters"].toObject());
++      finish(message["message"].toString());
++    }
++  }
++
++  void addImage(const QJsonObject& message)
++  {
++    Preview p;
++    p.width = message["width"].toInt();
++    p.height = message["height"].toInt();
++    p.label = message["label"].toString();
++    p.facts = message["facts"].toString();
++    p.parameters = message["parameters"].toObject();
++    p.reference = message["reference"].toBool();
++    QFile file(message["file"].toString());
++    qint64 bytes = qint64(p.width) * p.height * qint64(sizeof(float));
++    if (bytes <= 0 || !file.open(QIODevice::ReadOnly) || file.size() != bytes) {
++      return;
++    }
++    p.pixels.resize(size_t(p.width) * p.height);
++    file.read(reinterpret_cast<char*>(p.pixels.data()), bytes);
++    file.close();
++    file.remove();
++    setRange(p);
++    if (p.reference) {
++      reference = int(previews.size());
++    }
++    previews.push_back(std::move(p));
++    auto progress = message["progress"].toArray();
++    if (progress.size() == 2) {
++      busy->setRange(0, progress[1].toInt());
++      busy->setValue(progress[0].toInt());
++    }
++    draw();
++  }
++
++  void finish(const QString& text)
++  {
++    running = false;
++    status->setText(text);
++    updateState();
++  }
++
++  void updateState()
++  {
++    busy->setVisible(running);
++    cancelButton->setVisible(running);
++    for (auto* button : buttons) {
++      button->setEnabled(!running && !images.isEmpty());
++    }
++    bool valid = selected >= 0;
++    referenceButton->setEnabled(valid && selected != reference);
++    useButton->setEnabled(valid && !running &&
++                          !previews[selected].parameters.isEmpty());
++  }
++
++  // --- Gallery ------------------------------------------------------------
++
++  void clear()
++  {
++    previews.clear();
++    selected = -1;
++    reference = 0;
++    draw();
++  }
++
++  void select(int index)
++  {
++    selected = index;
++    if (view->currentIndex() == Closeup) {
++      draw();
++      return;
++    }
++    for (int i = 0; i < tiles.size(); ++i) {
++      tiles[i]->selected = i == index;
++      tiles[i]->update();
++    }
++    if (index >= 0 && index < tiles.size()) {
++      gallery->ensureWidgetVisible(tiles[index]);
++    }
++    updateState();
++  }
++
++  /// Brightest shown value of a shared scale: the median image's, so that one
++  /// noisy result does not make the others dark.
++  void sharedRange(float& low, float& high) const
++  {
++    std::vector<float> lows, highs;
++    for (const auto& p : previews) {
++      lows.push_back(p.low);
++      highs.push_back(p.high);
++    }
++    auto middle = [](std::vector<float>& v) {
++      auto it = v.begin() + v.size() / 2;
++      std::nth_element(v.begin(), it, v.end());
++      return *it;
++    };
++    low = middle(lows);
++    high = middle(highs);
++  }
++
++  void draw()
++  {
++    qDeleteAll(tiles);
++    tiles.clear();
++    if (previews.empty()) {
++      canvas->resize(10, 10);
++      updateState();
++      return;
++    }
++    float low, high;
++    sharedRange(low, high);
++    // Slider to the right = brighter = a lower upper limit.
++    float factor = std::pow(10.0f, -brightness->value() / 100.0f);
++    auto gray = [&](const Preview& p) {
++      float a = sameScale->isChecked() ? low : p.low;
++      float b = sameScale->isChecked() ? high : p.high;
++      return toImage(p, a, a + (b - a) * factor);
++    };
++    const auto& ref = previews[reference];
++    float range = (high - low) / 2 * factor;
++    auto add = [this](const QImage& image, const QString& title,
++                      const QString& facts, int index) {
++      auto* tile = new Tile(canvas);
++      tile->image = image;
++      tile->title = title;
++      tile->facts = facts;
++      tile->selected = index >= 0 && index == selected;
++      tile->setToolTip(title);
++      if (index >= 0) {
++        tile->clicked = [this, index]() { select(index); };
++        tile->doubleClicked = [this, index]() {
++          selected = index;
++          view->setCurrentIndex(Closeup);
++        };
++      }
++      tiles.append(tile);
++    };
++    if (view->currentIndex() == Closeup) {
++      if (selected < 0) {
++        selected = int(previews.size()) - 1;
++      }
++      const auto& p = previews[selected];
++      add(gray(ref), "Reference: " + ref.label, ref.facts, -1);
++      add(gray(p), p.label, p.facts, -1);
++      add(differenceImage(p, ref, range), "Difference",
++          "red: brighter than the reference, blue: darker", -1);
++    } else {
++      bool difference = view->currentIndex() == Differences;
++      for (int i = 0; i < int(previews.size()); ++i) {
++        const auto& p = previews[i];
++        QString title = i == reference ? p.label + " (reference)" : p.label;
++        if (difference && i != reference) {
++          add(differenceImage(p, ref, range), title, p.facts, i);
++        } else {
++          add(gray(p), title, p.facts, i);
++        }
++      }
++    }
++    arrange();
++    for (auto* tile : tiles) {
++      tile->show();
++    }
++    updateState();
++  }
++
++  void arrange()
++  {
++    if (tiles.isEmpty() || layingOut) {
++      return;
++    }
++    layingOut = true; // showing a scroll bar resizes the area again
++    int width = gallery->viewport()->width();
++    int size = zoom->value();
++    int columns = std::max(1, width / (size + 12));
++    if (view->currentIndex() == Closeup) {
++      columns = tiles.size();
++      size = std::max(140, width / columns - 14);
++    }
++    int y = 0;
++    int right = 0;
++    for (int i = 0; i < tiles.size(); i += columns) {
++      int rowHeight = 0;
++      for (int j = i; j < std::min<int>(i + columns, tiles.size()); ++j) {
++        tiles[j]->setImageSize(size);
++        tiles[j]->move((j - i) * (size + 12), y);
++        rowHeight = std::max(rowHeight, tiles[j]->height());
++        right = std::max(right, tiles[j]->x() + tiles[j]->width());
++      }
++      y += rowHeight + 6;
++    }
++    canvas->resize(right, y);
++    layingOut = false;
++  }
++};
++
++OperatorPreviewWidget::OperatorPreviewWidget(
++  const QMap<QString, pipeline::PortData>& inputs, QWidget* p)
++  : pipeline::CustomPythonNodeWidget(p), m_internal(new Internal(this))
++{
++  for (auto it = inputs.constBegin(); it != inputs.constEnd(); ++it) {
++    auto volume = it.value().value<pipeline::VolumeDataPtr>();
++    if (!volume || !volume->isValid()) {
++      continue;
++    }
++    m_internal->images[it.key()] = volume->imageData();
++    pipeline::PortScalars entry{ it.key(), volume->scalarNames(),
++                                 volume->activeScalarName() };
++    entry.dimensions = volume->dimensions();
++    m_internal->scalars.append(entry);
++  }
++  m_internal->script = [this]() { return m_script; };
++}
++
++OperatorPreviewWidget::~OperatorPreviewWidget() = default;
++
++void OperatorPreviewWidget::setNodeContext(pipeline::Node* node,
++                                           pipeline::Pipeline*)
++{
++  m_internal->node = node;
++}
++
++void OperatorPreviewWidget::setJSONDescription(const QString& json)
++{
++  CustomPythonNodeWidget::setJSONDescription(json);
++  m_internal->setDescription(json);
++}
++
++void OperatorPreviewWidget::getValues(QMap<QString, QVariant>& map)
++{
++  if (m_internal->form) {
++    map.insert(m_internal->form->values());
++  }
++}
++
++void OperatorPreviewWidget::setValues(const QMap<QString, QVariant>& map)
++{
++  if (m_internal->form) {
++    auto values = m_internal->form->values();
++    values.insert(map);
++    m_internal->buildForm(values);
++  }
++}
++
++} // namespace tomviz
+diff --git a/tomviz/OperatorPreviewWidget.h b/tomviz/OperatorPreviewWidget.h
+new file mode 100644
+index 00000000..9bde555e
+--- /dev/null
++++ b/tomviz/OperatorPreviewWidget.h
+@@ -0,0 +1,48 @@
++/* This source file is part of the Tomviz project, https://tomviz.org/.
++   It is released under the 3-Clause BSD License, see "LICENSE". */
++
++#ifndef tomvizOperatorPreviewWidget_h
++#define tomvizOperatorPreviewWidget_h
++
++#include "CustomPythonNodeWidget.h"
++#include "PortData.h"
++
++#include <QMap>
++#include <QScopedPointer>
++#include <QString>
++
++namespace tomviz {
++
++/// Parameter form plus a gallery of previews, for any operator that runs in an
++/// external Python environment. The operator's JSON has a "preview" entry with
++/// its buttons ("actions") and extra preview-only parameters ("controls"), and
++/// its script a preview() function; OperatorPreviewWorker.py documents both.
++///
++/// The worker process runs in the operator's environment and stays alive while
++/// the panel is open. Images appear as they are computed; picking one and
++/// pressing "Use these settings" copies its parameters into the form.
++class OperatorPreviewWidget : public pipeline::CustomPythonNodeWidget
++{
++  Q_OBJECT
++
++public:
++  OperatorPreviewWidget(const QMap<QString, pipeline::PortData>& inputs,
++                        QWidget* parent = nullptr);
++  ~OperatorPreviewWidget() override;
++
++  void getValues(QMap<QString, QVariant>& map) override;
++  void setValues(const QMap<QString, QVariant>& map) override;
++  void setJSONDescription(const QString& json) override;
++  void setNodeContext(pipeline::Node* node,
++                      pipeline::Pipeline* pipeline) override;
++
++private:
++  Q_DISABLE_COPY(OperatorPreviewWidget)
++
++  class Internal;
++  QScopedPointer<Internal> m_internal;
++};
++
++} // namespace tomviz
++
++#endif
+diff --git a/tomviz/python/OperatorPreviewWorker.py b/tomviz/python/OperatorPreviewWorker.py
+new file mode 100644
+index 00000000..f041d6da
+--- /dev/null
++++ b/tomviz/python/OperatorPreviewWorker.py
+@@ -0,0 +1,119 @@
++"""Runs an operator script's preview() for the OperatorPreviewWidget.
++
++Started by the widget as a script, with the Python of the operator's own environment, and
++kept running while the panel is open so that imports are paid for once. It needs numpy
++and tomviz-pipeline only.
++
++Commands arrive on stdin and answers leave on stdout, one JSON object per line; answers
++start with PREFIX. Everything the script prints goes to stderr.
++
++The operator script defines::
++
++    def preview(action, inputs, parameters, controls, show, check):
++        '''action: name of the button; inputs: {port: Dataset};
++        parameters, controls: values of the operator's form and of the preview's form.'''
++        show(image, label, facts='', parameters=None, reference=False, progress=None)
++        return {'message': str, 'parameters': {name: new value}, 'best': label}
++
++image is 2D in tomviz's order: the first axis is drawn to the right, the second up.
++parameters given to show() are applied when the user picks that image.
++"""
++import json
++import os
++import sys
++import traceback
++import types
++
++import numpy as np
++
++PREFIX = '@tomviz-preview '
++
++
++def load_inputs(description):
++    from tomviz_pipeline.dataset import Dataset
++    inputs = {}
++    for port, d in description.items():
++        shape = tuple(d['shape'])
++        arrays = {a['name']: np.memmap(a['file'], np.dtype(a['dtype']), 'c', shape=shape,
++                                       order='F') for a in d['arrays']}
++        data = Dataset(arrays, d['active'])
++        data.spacing = tuple(d['spacing'])
++        for name in ('tilt_angles', 'scan_ids'):
++            if d.get(name):
++                setattr(data, name, np.asarray(d[name]))
++        if d.get('tilt_angles'):
++            data.tilt_axis = 2
++        inputs[port] = data
++    return inputs
++
++
++class Worker:
++    def __init__(self, output):
++        self.output = output
++        self.inputs = {}
++        self.source = None
++        self.module = None
++        self.count = 0
++
++    def send(self, **message):
++        self.output.write(PREFIX + json.dumps(message) + '\n')
++        self.output.flush()
++
++    def load(self, command):
++        self.folder = command['folder']
++        self.inputs = load_inputs(command['inputs'])
++
++    def run(self, command):
++        if self.module is None or self.source != command['script']:
++            module = types.ModuleType('operator_script')
++            exec(compile(command['script'], 'operator script', 'exec'), module.__dict__)
++            self.module, self.source = module, command['script']
++        if not hasattr(self.module, 'preview'):
++            raise RuntimeError('The operator script has no preview() function')
++
++        def show(image, label, facts='', parameters=None, reference=False, progress=None):
++            image = np.asarray(image, np.float32)
++            if image.ndim != 2 or not image.size:
++                raise ValueError('show() needs a 2D image, got shape %s' % (image.shape,))
++            self.count += 1
++            path = os.path.join(self.folder, 'image%d.f32' % self.count)
++            # Rows from the top: the second axis points up.
++            np.ascontiguousarray(np.nan_to_num(image.T[::-1])).tofile(path)
++            self.send(type='image', file=path, width=image.shape[0], height=image.shape[1],
++                      label=str(label), facts=str(facts), parameters=parameters or {},
++                      reference=bool(reference), progress=progress)
++
++        result = self.module.preview(command['action'], self.inputs, command['parameters'],
++                                     command['controls'], show, lambda: None) or {}
++        self.send(type='done', message=result.get('message', ''),
++                  parameters=result.get('parameters') or {}, best=result.get('best'))
++
++
++def main():
++    # Keep the answers apart from prints, including those of C and CUDA libraries.
++    output = os.fdopen(os.dup(1), 'w', encoding='utf-8', newline='\n')
++    os.dup2(2, 1)
++    sys.stdout = sys.stderr
++    try:
++        from tomviz_pipeline._compat import install_script_module_aliases
++        install_script_module_aliases()       # "import tomviz.nodes" in the script
++    except ImportError as exc:
++        output.write(PREFIX + json.dumps({'type': 'error', 'message': str(exc)}) + '\n')
++        output.flush()
++        return
++    worker = Worker(output)
++    for line in sys.stdin.buffer:
++        try:
++            command = json.loads(line.decode('utf-8'))
++            getattr(worker, {'load': 'load', 'run': 'run'}[command['command']])(command)
++        except Exception as exc:
++            traceback.print_exc()
++            worker.send(type='error', message='%s' % (exc or type(exc).__name__))
++
++
++if __name__ == '__main__':
++    # Started by path: its folder holds a "tomviz" package's modules (io, operators...)
++    # that must not hide others.
++    here = os.path.dirname(os.path.abspath(__file__))
++    sys.path[:] = [p for p in sys.path if os.path.abspath(p or '.') != here]
++    main()

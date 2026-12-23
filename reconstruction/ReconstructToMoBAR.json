@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 2,
+  "name": "ReconstructToMoBAR",
+  "label": "3.8 Reconstruction: ToMoBAR Compare & Run",
+  "description": "All ToMoBAR methods and a choice of regularizers. The panel reconstructs one slice many ways to compare them; the chosen settings then run on the whole volume.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "method",
+      "label": "Method",
+      "description": "FISTA is the only one that uses the regularizer.",
+      "type": "enumeration",
+      "default": 5,
+      "options": [
+        {
+          "FBP": 0
+        },
+        {
+          "Fourier": 1
+        },
+        {
+          "Landweber": 2
+        },
+        {
+          "SIRT": 3
+        },
+        {
+          "CGLS": 4
+        },
+        {
+          "FISTA": 5
+        }
+      ]
+    },
+    {
+      "name": "regularizer",
+      "label": "Regularizer (FISTA)",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "None": 0
+        },
+        {
+          "TV": 1
+        },
+        {
+          "TV (ROF)": 2
+        },
+        {
+          "Huber TV": 3
+        },
+        {
+          "TGV": 4
+        },
+        {
+          "Wavelet": 5
+        },
+        {
+          "Non-local means": 6
+        },
+        {
+          "Smooth gradient": 7
+        }
+      ]
+    },
+    {
+      "name": "strength",
+      "label": "Regularization strength",
+      "description": "Relative to the image brightness, so it means the same for every data set. Higher is smoother.",
+      "type": "double",
+      "default": 0.003,
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "precision": 6
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations",
+      "description": "CGLS needs only about 5: more adds noise. Not used by FBP and Fourier.",
+      "type": "int",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 5000
+    },
+    {
+      "name": "inner_iterations",
+      "label": "Regularizer iterations",
+      "type": "int",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 2000
+    },
+    {
+      "name": "subsets",
+      "label": "Ordered subsets (FISTA)",
+      "description": "Several updates per iteration: with 6, about 8 iterations are enough.",
+      "type": "int",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 24
+    },
+    {
+      "name": "nonnegative",
+      "label": "Keep values positive",
+      "description": "For Landweber, SIRT and FISTA. Untick for phase with negative values.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "axis_file",
+      "label": "Axis file (blank = values below)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "rotation_center",
+      "label": "Rotation center (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 4
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -45.0,
+      "maximum": 45.0,
+      "precision": 4
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Axis reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 2
+    },
+    {
+      "name": "pad",
+      "label": "Detector padding (pixels)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 4096
+    },
+    {
+      "name": "mask_radius",
+      "label": "Circular mask radius (0 = off)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "precision": 3
+    },
+    {
+      "name": "save_every",
+      "label": "Save every N iterations (0 = off)",
+      "description": "Writes intermediate volumes as TIFF files into a new time-stamped folder.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "save_dir",
+      "label": "Save folder for intermediate results",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      },
+      {
+        "name": "hold_out",
+        "label": "Score on left-out projections",
+        "description": "Reconstructs again without every ninth projection and tests how well those are predicted. Twice the time.",
+        "type": "bool",
+        "default": true
+      }
+    ],
+    "actions": [
+      {
+        "name": "axis",
+        "label": "Find rotation axis",
+        "description": "Estimates it from this tilt series and fills it in."
+      },
+      {
+        "name": "methods",
+        "label": "Compare all methods",
+        "description": "Every method, and FISTA with every regularizer: 13 reconstructions of one slice."
+      },
+      {
+        "name": "regularizers",
+        "label": "Compare regularizers",
+        "description": "Every regularizer at three strengths: 21 reconstructions."
+      },
+      {
+        "name": "strengths",
+        "label": "Compare strengths",
+        "description": "The chosen regularizer at six strengths."
+      },
+      {
+        "name": "iterations",
+        "label": "Compare iterations",
+        "description": "The chosen method at six iteration counts."
+      },
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": ""
+      }
+    ]
+  }
+}

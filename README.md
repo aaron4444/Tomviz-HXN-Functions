@@ -110,7 +110,15 @@ above after editing an original.
     **Array Y** in every one.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
-- **ToMoBAR centre.** Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
+- **Comparing reconstructions.** ToMoBAR Compare & Run (3.8) reconstructs one slice with
+  every method, regularizer or strength and shows them side by side. "Prediction error" is
+  measured on every ninth projection, which is left out for that purpose. Small differences
+  in it mean nothing: judge those by eye. Align first and set the axis. For phase with
+  negative values untick "Keep values positive".
+- **Probe Deconvolution** (1.6) needs the maps and the ptychography probe. Enter the pixel
+  size of the ptychography image, because probe files do not contain it. Then press
+  "Suggest settings". "Misfit" near 1 is right, above it is too smooth, below it fits noise.
+- **ToMoBAR centre.** (`tomobar_slab2` only) Set `CenterRotOffset` to (detector size - 1) / 2 minus the centre
   from Find Rotation Axis.
 - **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.
 - **ToMoBAR input** must be positive and normalized. Run **Normalize Projections** first.

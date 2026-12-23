@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "name": "ProbeDeconvolution",
+  "label": "1.6 Pre-processing: Probe Deconvolution",
+  "description": "Sharpen and denoise X-ray maps with the probe measured by ptychography. Connect the maps and the probe amplitude; frames are matched by scan ID.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    },
+    {
+      "name": "probe",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Maps to process",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "probe_pixel_size",
+      "label": "Probe pixel size (0 = from file)",
+      "description": "Pixel size of the ptychography image of the same scans, in the unit of the maps (nm). Probe files usually do not contain it.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1000000.0,
+      "precision": 4
+    },
+    {
+      "name": "method",
+      "label": "Method",
+      "description": "The two TV methods give nearly the same result; TV (ADMM) is fastest but cannot upsample. BM3D keeps texture better and is much slower.",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "TV (ADMM)": 0
+        },
+        {
+          "TV (accelerated gradient)": 1
+        },
+        {
+          "BM3D (accelerated gradient)": 2
+        }
+      ]
+    },
+    {
+      "name": "strength",
+      "label": "Smoothing strength (1 = noise level)",
+      "description": "Same meaning in all methods: 1 removes detail about as weak as the noise, higher is smoother, 0 does not smooth.",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 3
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations",
+      "description": "TV: 30 to 60. BM3D: 5 to 10.",
+      "type": "int",
+      "default": 40,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    {
+      "name": "upsampling",
+      "label": "Upsampling",
+      "description": "2 gives half the pixel size. Only useful when the probe is smaller than the pixels or the probe has fine structure.",
+      "type": "int",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 4
+    },
+    {
+      "name": "nonnegative",
+      "label": "Keep values positive",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "kernel_size",
+      "label": "Blur size in pixels (0 = automatic)",
+      "description": "Automatic takes 98% of the probe intensity, at most 61 pixels.",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 151
+    },
+    {
+      "name": "center_probe",
+      "label": "Center the probe",
+      "description": "Off: an off-center probe also shifts the maps.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "controls": [
+      {
+        "name": "frame",
+        "label": "Projection (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ],
+    "actions": [
+      {
+        "name": "suggest",
+        "label": "Suggest settings",
+        "description": "Measures the noise and probe and finds the strength that leaves about the noise."
+      },
+      {
+        "name": "strengths",
+        "label": "Compare strengths",
+        "description": "The chosen method with weaker and stronger smoothing."
+      },
+      {
+        "name": "methods",
+        "label": "Compare methods",
+        "description": "All three methods at the current strength."
+      },
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": ""
+      }
+    ]
+  }
+}

@@ -15,6 +15,13 @@ their DLL folders on `PATH`. Tests are included.
   the operator still works, with plain parameter fields.
 - The slice viewer's slider counts slices from 1, like the rest of Tomviz.
 
+`operator-preview-widget.patch` (any platform) goes on last and adds
+`OperatorPreviewWidget`: a gallery of previews next to the parameters, used by Probe
+Deconvolution and ToMoBAR Compare & Run. Any operator with an external environment can use
+it: add `"widget"` and `"preview"` to its json and a `preview()` function to its script
+(described in `OperatorPreviewWorker.py`). Without the patch those operators still work,
+with plain parameter fields.
+
 `stage-scaling-widget.patch`, against the same commit, adds the interactive dialog used by
 MLL Stage Scale and Angle Correction, with tests.
 
@@ -28,6 +35,7 @@ prompt from this folder:
     git -C %TOMVIZ_DEV%\tomviz apply "%CD%\windows-external-env-path.patch"
     git -C %TOMVIZ_DEV%\tomviz apply "%CD%\stage-scaling-widget.patch"
     git -C %TOMVIZ_DEV%\tomviz apply "%CD%\hxn-widgets.patch"
+    git -C %TOMVIZ_DEV%\tomviz apply "%CD%\operator-preview-widget.patch"
     conda env create -f environment.yml
     conda activate tomviz-dev
     pip install tomviz-pipeline==3.2.2

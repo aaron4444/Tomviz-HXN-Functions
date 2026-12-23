@@ -26,6 +26,7 @@ OPERATORS = {
     'preprocessing': {
         'NormalizeProjections': None,
         'NormalizeFrameSums': 'tomobar',
+        'ProbeDeconvolution': 'tomobar',
         'NAFNetRestore': 'nafnet',
         'SCUNetDenoise': 'scunet',
         'transpose': None,
@@ -47,6 +48,7 @@ OPERATORS = {
         'PFITRE_150': 'pfitre',
         'PFITRE_2d_centers': 'pfitre',
         'tomobar_slab2': 'tomobar',
+        'ReconstructToMoBAR': 'tomobar',
     },
     'segmentation': {
         'mask_above_threshold': 'pfitre',
