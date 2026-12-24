@@ -82,7 +82,7 @@ By hand:
    environments on Windows; see [tomviz_build](tomviz_build/README.md).
 
 Tomviz sorts that menu by label, so each label starts with a number and a section, such as
-`2.4 Alignment: Align Tomography Stack`. To move an operator, change the number in the
+`2.3 Alignment: Pre-alignment`. To move an operator, change the number in the
 `label` of its `.json`. The names in this file leave the prefix out.
 
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
@@ -121,9 +121,16 @@ above after editing an original.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
 - **A complete run from raw maps**, as used for the AuAg samples: Clean Tilt Series (1.2b), MLL
-  Stage Scaling Fix (2.2, Scan button), Pre-alignment (2.3) or Align Tomography Stack (2.4),
+  Stage Scaling Fix (2.2, Scan button), Pre-alignment (2.3),
   Refine by Projection Matching (2.9), then 3.1 with "Accelerated SIRT" and the
   `rotation_axis.json` and transforms that 2.9 saved.
+- **Which alignment to use.** On simulated data with the MLL stretch, 2.2 + 2.3 + 2.9 was wrong by
+  0.9 nm (10 nm pixels), 2.2 + 2.3 + 2.8 by 1.7 nm, and nothing without 2.2 by less than 14 nm.
+  Operators marked "(secondary)" are for special cases:
+  - Align Tomography Stack (2.4), when the sample leaves the scan at some tilts. On MLL data it
+    can give a sharp volume of the wrong size.
+  - Find Rotation Center (2.6), a quick check. It does not measure the tilt of the axis.
+  - GENFIRE (2.8), faster than 2.9 and a little less accurate.
 - **Projection matching** (2.9) reports a misfit before and after; it should fall clearly. It
   corrects positions, not wrong sizes, so do the stage fix first. Start from the center of mass
   only if the whole sample is in the image at every tilt.
@@ -157,7 +164,7 @@ above after editing an original.
   with many image tilts; with 181 good tilts of both it changes next to nothing.
   1. Run 1.7 or 1.8 with "Fuse the maps" unticked. This only adds the image, on the grid of
      the maps, as the array `Phase_on_maps` or `HAADF_on_maps`.
-  2. Align (2.4, all channels together) and find the axis (2.7).
+  2. Align (2.3, all channels together) and find the axis (2.7).
   3. Run 3.9a with that axis file. For 3.9b the HAADF tilt series is a second input, already
      aligned to the maps and on the same pixels.
 - **Sparse inpainting** (1.9a) completes maps of which only some pixels were scanned. It
@@ -206,11 +213,10 @@ above after editing an original.
 - **Scale changes found by Align Tomography Stack** must stand out from the noise and last
   for more than one frame. The log lists those it ignored.
 - **Axis tilt:** Find Rotation Axis uses 0 when its rows cannot tell the tilt from 0, and says so.
-- **MLL Stage Scale and Angle Correction** matches projection sizes where the scan changes
-  from the X to the Z stage at +-45 degrees. Run it before alignment: on both XRF test
-  stacks that aligned better than alignment alone. Raw amplitude may give no match. Its interactive
-  comparison needs a Tomviz built with `tomviz_build/stage-scaling-widget.patch`; other
-  versions should fall back to a plain parameter form (not tested).
+- **MLL Stage Scaling Fix** (2.2) matches projection sizes where the scan changes from the X to
+  the Z stage at +-45 degrees. Run it before alignment. Raw amplitude may give no match. Its Scan
+  button needs a Tomviz built with `tomviz_build/hxn-widgets.patch`. It replaces the former 2.1,
+  MLL Stage Scale and Angle Correction, which gave the same result.
 - **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written
   from the paper, not from the authors' MATLAB code. It uses the same projector and
   `rotation_axis.json` as Tilted TV instead of the paper's Fourier or sub-voxel projector.

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "AlignTomographyStack",
-  "label": "2.4 Alignment: Align Tomography Stack",
+  "label": "2.4 Alignment (secondary): Align Tomography Stack",
   "description": "Conservative registration of a tilt series: translation only, event-only affine, or event-only full affine. Original intensities are resampled once. Angles are not modified.",
   "supportsCancel": true,
   "inputs": [

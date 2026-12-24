@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "GenfireAngularRefinement",
-  "label": "2.8 Alignment: GENFIRE Angular + Shift Refinement",
+  "label": "2.8 Alignment (secondary): GENFIRE Angular + Shift Refinement",
   "description": "GENFIRE-style refinement: reconstruct, reproject at angles around each measured angle, pick the best normalized cross-correlation (translation searched simultaneously), update, repeat. Run on the aligned series after calibrating the rotation axis. Writes refined tilt angles and resamples once.",
   "supportsCancel": true,
   "inputs": [

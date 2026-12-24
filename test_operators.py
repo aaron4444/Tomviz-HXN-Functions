@@ -30,7 +30,7 @@ OPERATORS = Path(__file__).resolve().parent / 'local-operators'
 
 # Operators that must move every channel the same way.
 ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSavedTransforms',
-                'GenfireAngularRefinement', 'MLLStageCorrection', 'MLLStageFix')
+                'GenfireAngularRefinement', 'MLLStageFix')
 
 
 def tilt_series(size=64, rows=48, jitter=1.0, angles=np.arange(-90., 91., 3.)):
@@ -142,18 +142,11 @@ def check_stage_scale():
     scaled = run('MLLStageFix', series(), angle_shift=0., scaling_Z=1 / 1.04)
     found = events(scaled)
     assert found.count("'frame'") == 2, found
-    for name, function, keys in (
-            ('MLLStageCorrection', 'estimate_stage_scaling', ('angle_shift', 'scale_z')),
-            ('MLLStageFix', 'scan_stage_parameters', ('best_angle_shift', 'best_scaling_Z'))):
-        scaled = run('MLLStageFix', series(), angle_shift=0., scaling_Z=1 / 1.04)
-        spec = importlib.util.spec_from_file_location(name, OPERATORS / (name + '.py'))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        result = getattr(module, function)(scaled)
-        shift_found, scale_found = (result[k] for k in keys)
-        print('  %s: angle shift %.3f deg, Z scale %.4f (true 0, 1.04)'
-              % (name, shift_found, scale_found))
-        assert abs(scale_found - 1.04) < 0.01 and abs(shift_found) < 0.5, name
+    result = load_script('MLLStageFix').scan_stage_parameters(scaled)
+    shift_found, scale_found = result['best_angle_shift'], result['best_scaling_Z']
+    print('  MLLStageFix: angle shift %.3f deg, Z scale %.4f (true 0, 1.04)'
+          % (shift_found, scale_found))
+    assert abs(scale_found - 1.04) < 0.01 and abs(shift_found) < 0.5
 
 
 def load_script(name):
@@ -682,7 +675,6 @@ def main():
             ('GenfireAngularRefinement', dict(axis_file=axis)),
             ('ReconstructTiltedTV', dict(axis_file=axis, save_every=10, save_dir=tmp)),
             ('ReconstructRESIRE', dict(axis_file=axis, n_iter=20, save_every=10, save_dir=tmp)),
-            ('MLLStageCorrection', dict(angle_shift=0.5, scale_z=1.05)),
             ('transpose', dict(axes='[1,0,2]')),
             ('tomobar_slab2', dict(slice_index=24, save_every=5, save_dir=tmp)),
             ('ReconstructToMoBAR', dict(axis_file=axis, save_every=10, save_dir=tmp)),
@@ -709,7 +701,7 @@ def main():
 
         cancelable = ('AlignCoMCrossCorrelation', 'AlignTomographyStack',
                       'ResampleSavedTransforms', 'GenfireAngularRefinement',
-                      'MLLStageCorrection', 'FindRotationCenter', 'FindRotationAxis',
+                      'FindRotationCenter', 'FindRotationAxis',
                       'ReconstructTiltedTV', 'ReconstructRESIRE', 'tomobar_slab2',
                       'ReconstructToMoBAR')
         for name in cancelable:

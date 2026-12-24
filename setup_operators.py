@@ -38,7 +38,6 @@ OPERATORS = {
         'transpose': None,
     },
     'alignment': {
-        'MLLStageCorrection': None,
         'MLLStageFix': None,
         'AlignCoMCrossCorrelation': 'tomobar',
         'AlignTomographyStack': 'tomobar',
@@ -69,6 +68,9 @@ OPERATORS = {
         'OpenOperatorTester': 'tomobar',
     },
 }
+
+# Operators that no longer exist: their generated copies are deleted.
+RETIRED = ('MLLStageCorrection',)      # the same as MLLStageFix
 
 # Path written into PFITRE_150.py and PFITRE_2d_centers.py for the beamline machines.
 BEAMLINE_PFITRE = '/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE-main'
@@ -108,6 +110,9 @@ def main():
             for folder, operators in OPERATORS.items() for name, env in operators.items()]
 
     args.out.mkdir(parents=True, exist_ok=True)
+    for name in RETIRED:
+        for suffix in ('.json', '.py'):
+            (args.out / (name + suffix)).unlink(missing_ok=True)
     for source, env in jobs:
         spec = json.loads(source.read_text(encoding='utf-8'))
         if env is not None:
