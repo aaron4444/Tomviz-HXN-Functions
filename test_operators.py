@@ -7,9 +7,12 @@ The diffusion operator runs in the PFITRE env, and is tested from envs/pfitre:
 It shows that each operator loads and runs with default parameters and returns
 finite data. It does not judge alignment or reconstruction quality.
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -430,6 +433,12 @@ def check_inpainting():
         # 4% of the pixels is too little for a weak element: there the mean is as good.
         n = 1 if fraction < .1 else 2
         assert (np.array(some) < 1.02 * np.array(rough))[:n].all(), PATTERNS[pattern]
+    # More frames than the patterns are learned from, each with its own brightness.
+    level = np.arange(1, 9, dtype=np.float32)[:, None, None]
+    many = inpaint((noisy * keep)[:, [0, 1, 2, 3] * 2] * level, keep[[0, 1, 2, 3] * 2], sweeps=12)
+    rate = many.mean((2, 3)) / (truth[:, [0, 1, 2, 3] * 2] * level).mean((2, 3))
+    print('  8 frames: amount against the truth %.2f to %.2f' % (rate.min(), rate.max()))
+    assert many.shape[1] == 8 and np.abs(rate - 1).max() < 0.25, rate
     kept = _node('SparseInpainting', {'volume': data}, mask_array='Scanned',
                  keep_measured=True, sweeps=8)
     assert np.allclose(get(kept)[0][keep], maps[0][keep]) and 'Phase_on_maps' in kept.scalars_names
@@ -525,6 +534,111 @@ def check_previews():
             print('  %s, %s: %d images. %s' % (name, action, len(shown), result['message']))
 
 
+def check_clean_and_matching():
+    """Brightness steps, a phase background and wrong positions must be taken out again."""
+    angles = np.arange(-90., 90., 3.)
+    truth = tilt_series(jitter=0, angles=angles).active_scalars
+    rng = np.random.default_rng(1)
+    steps = np.where(np.abs(angles) < 45, 1.0, 1.3)
+    x = np.arange(truth.shape[1])[None, :, None]
+    data = Dataset({'Au_L': np.asfortranarray(truth * steps),
+                    'Phase': np.asfortranarray(truth + 0.5 + 0.01 * x)}, 'Au_L')
+    data.tilt_angles, data.spacing = angles, (10., 10., 3.)
+    clean = run('CleanTiltSeries', data, smooth_along=2.)
+    total = clean.scalars('Au_L').sum((0, 1))
+    assert total.std() / total.mean() < 0.02, total
+    inside = truth > 0.2 * truth.max()
+    ratio = clean.scalars('Phase')[inside] / truth[inside]
+    print('  phase after flattening: %.2f of the truth, %.2f of the air level left'
+          % (np.median(ratio), clean.scalars('Phase')[:, :4].max()))
+    assert abs(np.median(ratio) - 1) < 0.1 and clean.scalars('Phase')[:, :4].max() < 0.05
+
+    moved = np.stack([shift(f, rng.normal(0, 1.2, 2), order=1)
+                      for f in truth.transpose(2, 0, 1)]).transpose(1, 2, 0)
+    data = Dataset({'a': np.asfortranarray(moved), 'copy': np.asfortranarray(moved)}, 'a')
+    data.tilt_angles, data.spacing = angles, (10., 10., 3.)
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        out = run('ProjectionMatching', data, rounds=6, tilt_range=2.)
+    before, after = (float(v) for v in re.search(r'misfit (\d+\.\d+) -> (\d+\.\d+)',
+                                                 log.getvalue()).groups())
+    print('  projection matching: misfit %.3f -> %.3f' % (before, after))
+    assert after < 0.5 * before and np.allclose(out.scalars('copy'), out.scalars('a'))
+    assert run('ProjectionMatching', data, CanceledAfter(5)) is None, 'cancel'
+
+    fast = run('ReconstructTiltedTV', tilt_series(jitter=0), algorithm=2, manual_axis=True,
+               rotation_center=31.5)
+    slow = run('ReconstructTiltedTV', tilt_series(jitter=0), manual_axis=True,
+               rotation_center=31.5)
+    same = np.corrcoef(fast.active_scalars.ravel(), slow.active_scalars.ravel())[0, 1]
+    print('  accelerated SIRT against SART: correlation %.3f' % same)
+    assert same > 0.95
+
+
+def check_self_absorption():
+    """A map weakened by a known absorption must come back, with the side and strength."""
+    import self_absorption as A
+    angles = np.arange(-90., 90., 4.)
+    z, y, x = np.mgrid[:12, :48, :48] - np.array([5.5, 23.5, 23.5])[:, None, None, None]
+    volume = ((y / 14) ** 2 + (x / 9) ** 2 < 1).astype(np.float32)
+    gold = A.escape(volume, angles, [0.0])          # only to check that nothing is lost
+    assert np.allclose(gold, 1)
+    from gpu_projector import GpuTiltedAxisProjector
+    import cupy as cp
+    gold = GpuTiltedAxisProjector((12, 48), angles).forward(cp.asarray(volume)).get()
+    unit = np.percentile(gold, 99)
+    for side, choice in ((1, 1), (-1, 2)):
+        weak = 0.1 * gold * A.escape(volume, angles, [0.8 / unit], side)[0]
+        data = Dataset({n: np.asfortranarray(v.transpose(1, 2, 0))
+                        for n, v in (('Au_L', gold), ('Ag_L', weak))}, 'Ag_L')
+        data.tilt_angles, data.spacing = angles, (10., 10., 4.)
+        out = run('SelfAbsorption', data).scalars('Ag_L').transpose(2, 0, 1)
+        use = gold > 0.3 * unit
+        old, new = (float(np.abs(v[use] / (0.1 * gold[use]) - 1).mean()) for v in (weak, out))
+        print('  self-absorption, side %+d: error %.1f%% -> %.1f%%' % (side, 100 * old, 100 * new))
+        assert new < 0.35 * old, (old, new)
+
+
+def check_tiff_inputs():
+    """A TIFF has one array called "Tiff Scalars", no scan IDs, and angles only if added."""
+    def tiff(array, angles=None):
+        d = Dataset({'Tiff Scalars': np.asfortranarray(array)}, 'Tiff Scalars')
+        d.spacing = (1., 1., 1.)
+        if angles is not None:
+            d.tilt_angles = angles
+        return d
+
+    _, _, inputs = fusion_inputs()
+    maps = inputs['volume']
+    name = next(n for n in maps.scalars_names if '_' in n)
+    probe = inputs['probe']
+    amplitude = next(n for n in probe.scalars_names if 'ampl' in n.lower())
+    phase = next(n for n in inputs['phase'].scalars_names if 'phase' in n.lower())
+    n = min(maps.active_scalars.shape[2], inputs['phase'].scalars(phase).shape[2])
+    maps = maps.scalars(name)[:, :, :n]
+    frames = np.repeat(probe.scalars(amplitude)[:, :, :1], n + 3, axis=2)
+    out = _node('ProbeDeconvolution', {'volume': tiff(maps), 'probe': tiff(frames)},
+                probe_pixel_size=0.5, iterations=3)
+    assert out.active_scalars.shape == maps.shape
+    image = inputs['phase'].scalars(phase)[:, :, :n]
+    two = dict(volume=tiff(maps), phase=tiff(image), probe=tiff(frames))
+    out = _node('FuseModalities', two, all_scanned=True, iterations=3, measured_probe=False)
+    assert 'Phase_on_maps' in out.scalars_names
+    series = tilt_series()
+    em = {k: tiff(series.active_scalars, series.tilt_angles) for k in ('volume', 'haadf')}
+    out = _node('FuseTomographyHAADF', em, iterations=3)
+    assert np.isfinite(out.active_scalars).all()
+    fused = tiff(series.active_scalars, series.tilt_angles)          # as FuseModalities leaves it
+    fused.set_scalars('Phase_on_maps', np.asfortranarray(series.active_scalars.copy()))
+    out = _node('FuseTomography', {'volume': fused}, iterations=3)
+    assert 'Tiff Scalars' in out.scalars_names and np.isfinite(out.active_scalars).all()
+    try:
+        run('FindRotationCenter', tiff(series.active_scalars))
+        raise AssertionError('no angles, no error')
+    except ValueError as e:
+        assert 'Set Tilt Angles' in str(e), e
+
+
 def check_tester_window():
     """Run one operator over two values in the tester window, without showing it."""
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -610,7 +724,8 @@ def main():
     for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
-                  check_inpainting, check_previews, check_tester_window):
+                  check_inpainting, check_clean_and_matching, check_self_absorption,
+                  check_tiff_inputs, check_previews, check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)

@@ -254,7 +254,7 @@ def inpaint(maps, mask, guide=None, size=12, atoms=96, sweeps=40, use_gpu=True, 
             result, _ = _sample(xp, rng, xp.asarray(data[:, s]), xp.asarray(seen[:, s], xp.float32),
                                 patches, known, None, fewer, fewer // 2, False, check)
             result = result.get() if xp is not np else result
-            out[:, s] = result[:ne] * scale[:ne] + mean[:ne]
+            out[:, s] = result[:ne] * scale[:ne] + mean[:ne, s]
             if progress is not None:
                 progress(s.stop / nf)
     return np.maximum(out, 0) if (maps >= 0).all() else out

@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 2,
+  "name": "ProjectionMatching",
+  "label": "2.9 Alignment: Refine by Projection Matching",
+  "description": "Reconstructs the series, projects the reconstruction again and moves every projection onto its reprojection, several times. Needs a rough alignment first (2.3 or 2.4). Also finds the rotation axis: afterwards it is the middle column, not tilted. Uses the active array and applies the result to all arrays.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "start",
+      "label": "Start with the axis at",
+      "description": "The center of mass needs a sample that is inside the image at every tilt.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Center of mass of the sample": 0
+        },
+        {
+          "rotation_axis.json": 1
+        },
+        {
+          "Middle column": 2
+        }
+      ]
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "tilt_range",
+      "label": "Search the axis tilt up to (degrees, 0 = off)",
+      "type": "double",
+      "default": 6.0,
+      "minimum": 0.0,
+      "maximum": 30.0
+    },
+    {
+      "name": "rounds",
+      "label": "Rounds",
+      "type": "int",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 50
+    },
+    {
+      "name": "iterations",
+      "label": "Iterations of each reconstruction",
+      "type": "int",
+      "default": 30,
+      "minimum": 5,
+      "maximum": 200
+    },
+    {
+      "name": "max_step",
+      "label": "Largest move per round (pixels)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.1,
+      "maximum": 50.0
+    },
+    {
+      "name": "clip_nonnegative",
+      "label": "No negative values from interpolation",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "save_dir",
+      "label": "Save transforms and rotation_axis.json to folder",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

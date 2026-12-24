@@ -35,7 +35,8 @@ def _tilt_series(ds, rotation_axis):
     order = (2, 1, 0) if int(rotation_axis) == 0 else (2, 0, 1)
     stack = np.array(arr.transpose(order), np.float32, order='C')
     if ds.tilt_angles is None or len(ds.tilt_angles) != len(stack):
-        raise ValueError('Tilt angles (degrees) matching the %d projections are required'
+        raise ValueError('Tilt angles for all %d projections are needed. A TIFF has '
+                         'none: add them with Tomviz\'s Set Tilt Angles.'
                          % len(stack))
     np.nan_to_num(stack, copy=False, nan=0, posinf=0, neginf=0)
     return stack, np.asarray(ds.tilt_angles, float)

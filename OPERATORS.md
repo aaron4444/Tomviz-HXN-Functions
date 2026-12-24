@@ -9,6 +9,8 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | AlignTomographyStack | wraps `align_tomography_stack` (translation / event_affine / event_full_affine) |
 | ResampleSavedTransforms | applies saved transforms (.npy) to a stack |
 | NormalizeFrameSums | equalizes per-frame sums |
+| CleanTiltSeries | flat phase background, equal brightness from line totals along the axis, finds (or removes) tilts where the sample leaves the scan |
+| SelfAbsorption | corrects soft XRF lines for absorption in the sample, with the reconstruction of a hard line; fits strength and detector side; needs an aligned series with the axis in the middle column |
 | FuseModalities | deconvolves element maps with the probe and sharpens them with the ptychography phase (three inputs), after Schwartz et al., npj Comput. Mater. 8, 16 (2022); panel tests per element whether the phase helps |
 | FuseHAADF | the same for EDS or EELS maps and HAADF images (two inputs, matched by tilt angle), Gaussian blur and power of the intensities found from the data |
 | SparseInpainting | completes sparsely scanned maps by dictionary learning (own implementation of BPFA: Zhou et al., IEEE Trans. Image Process. 21, 130 (2012); Stevens et al., Microscopy 63, 41 (2014)), optionally guided by phase or HAADF |
@@ -20,9 +22,10 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | SinogramMetrics | alignment quality metrics (pass-through) |
 | AlignCoMCrossCorrelation | GENFIRE-style pre-alignment (CoM + cross-correlation) |
 | GenfireAngularRefinement | reconstruct-reproject-NCC angle/shift refinement (angles off by default) |
+| ProjectionMatching | refines a rough alignment against its own reconstruction and puts the untilted axis in the middle column; needs CuPy |
 | FindRotationCenter | single-slice center estimate |
 | FindRotationAxis | center + axis tilt -> rotation_axis.json |
-| ReconstructTiltedTV | tilted-axis SART/SIRT + TV |
+| ReconstructTiltedTV | tilted-axis SART/SIRT + TV, or accelerated SIRT on the GPU |
 | ReconstructToMoBAR | FBP, Fourier, Landweber, SIRT, CGLS, or FISTA with TV, ROF, Huber TV, TGV, wavelet, non-local means or quadratic smoothing; panel compares them on one slice (needs `tomviz_build/operator-preview-widget.patch`) |
 | ReconstructRESIRE | tilted-axis RESIRE gradient descent (Pham et al., Sci. Rep. 13, 5624, 2023) |
 | OpenOperatorTester | opens `operator_tester.py` with a copy of the data (pass-through) |

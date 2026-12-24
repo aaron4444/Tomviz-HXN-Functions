@@ -14,6 +14,10 @@ def element_names(data, selected, any_name=False):
     """Selected element maps. any_name: EDS maps can be called anything, such as "Au"."""
     names = [n for n in data.scalars_names if not _NOT_ELEMENTS.search(n)] if any_name else \
         F.element_names(data.scalars_names)
+    if not names and len(data.scalars_names) == 1:       # a TIFF: "Tiff Scalars"
+        names = list(data.scalars_names)
+    if not names and 'Tiff Scalars' in data.scalars_names:   # the same, after a 2D fusion
+        names = ['Tiff Scalars']
     if selected:
         names = [n for n in names if n in selected]
     if not names:
@@ -33,6 +37,45 @@ def guide_name(data, kind=None):
             if any(w in n.lower() for w in words[k]):
                 return n
     return None
+
+
+def amplitude_name(probe):
+    """The probe's amplitude; the only array of a TIFF is taken for it."""
+    names = probe.scalars_names
+    name = next((n for n in names if 'ampl' in n.lower()), names[0] if len(names) == 1 else None)
+    if name is None:
+        raise ValueError('The probe input has no array with "amplitude" in its name. Its '
+                         'arrays are: %s' % ', '.join(names))
+    return name
+
+
+def match_angles(first, second, within=0.5):
+    """(i, j) of every image in first and the nearest in angle in second, if it is within
+    some degrees. None if one of them has no tilt angles."""
+    angles = []
+    for data in (first, second):
+        a = data.tilt_angles
+        if a is None or len(a) != data.active_scalars.shape[2]:
+            return None
+        angles.append(np.asarray(a, float))
+    a, b = angles
+    near = np.abs(a[:, None] - b[None]).argmin(1)
+    return [(i, int(j)) for i, j in enumerate(near) if abs(a[i] - b[j]) < within]
+
+
+def match_probe(maps, probe):
+    """(map, probe frame) for data without scan IDs, for example from a TIFF: by tilt angle,
+    or one probe for every map."""
+    pairs = match_angles(maps, probe)
+    if pairs:
+        print('No scan IDs: every map uses the probe recorded nearest to its tilt angle.')
+        return pairs
+    n, m = maps.active_scalars.shape[2], probe.active_scalars.shape[2]
+    if n == m:
+        return [(i, i) for i in range(n)]
+    print('The maps have neither scan IDs nor tilt angles that match the probe: the middle one '
+          'of its %d frames is used for every map.' % m)
+    return [(i, m // 2) for i in range(n)]
 
 
 def frames(array, indices=None, raw=False):

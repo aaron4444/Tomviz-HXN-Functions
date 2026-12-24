@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 2,
+  "name": "CleanTiltSeries",
+  "label": "1.2b Pre-processing: Clean Tilt Series (phase background, brightness)",
+  "description": "Sets the air next to the sample to zero in phase images, gives all projections the same brightness (from the lines across the axis, so a sample that leaves the image along the axis is no problem), and lists or removes tilts at which the sample leaves the scan sideways. All arrays are treated.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "flatten_phase",
+      "label": "Flatten the phase background",
+      "description": "For arrays with \"phase\" in their name.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "smooth_along",
+      "label": "Smoothing along the axis (pixels)",
+      "description": "For the phase background. Use more (20 to 60) for thin or noisy samples.",
+      "type": "double",
+      "default": 6.0,
+      "minimum": 1.0,
+      "maximum": 200.0
+    },
+    {
+      "name": "equalize",
+      "label": "Equal brightness of all projections",
+      "description": "Counts use the factors of the active array, phase its own.",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "name": "remove_cut_off",
+      "label": "Remove tilts where the sample leaves the scan sideways",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "cut_off_limit",
+      "label": "Limit (signal at the border / signal of the sample)",
+      "type": "double",
+      "default": 0.15,
+      "minimum": 0.01,
+      "maximum": 1.0
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

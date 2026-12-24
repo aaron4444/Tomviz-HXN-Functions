@@ -76,8 +76,8 @@ def _tilt_series(ds, replace_nonfinite=True, rotation_axis=0):
     stack = np.array(_view(arr, rotation_axis), dtype=np.float32, order='C')
     angles = getattr(ds, 'tilt_angles', None)
     if angles is None or len(angles) != stack.shape[0]:
-        raise ValueError('Tilt angles (degrees) matching the %d projections are '
-                         'required' % stack.shape[0])
+        raise ValueError('Tilt angles for all %d projections are needed. A TIFF has none: '
+                         'add them with Tomviz\'s Set Tilt Angles.' % stack.shape[0])
     a = np.rad2deg(np.unwrap(np.deg2rad(np.asarray(angles, float))))
     if not np.isfinite(a).all() or np.unique(np.round(a, 7)).size < 6:
         raise ValueError('Need at least six distinct finite tilt angles')
@@ -113,7 +113,7 @@ def _mask_from_file(path, shape, margin):
     return _valid_mask(shape, np.load(path, allow_pickle=False), margin)
 
 
-ALGORITHMS = ['sart', 'sirt']
+ALGORITHMS = ['sart', 'sirt', 'accelerated sirt']
 DEVICES = ['auto', 'cpu', 'gpu']
 
 
@@ -175,15 +175,30 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
                       'masked' if mask is not None else 'no mask'))
 
         save = make_saver(save_dir, save_every, 'ReconstructTiltedTV')
-        volume, info = rec.tomography_reconstruction(
-            stack, angles, algorithm=algorithm, n_iter=int(n_iter),
-            relaxation=float(relaxation),
-            output_size=int(output_size) if int(output_size) > 0 else None,
-            positivity=bool(positivity), order=1, mode='constant', use_gpu=use_gpu,
-            tv_weight=float(tv_weight), tv_iterations=int(tv_iterations),
-            tv_step=float(tv_step), verbose=True, rotation_center=c,
-            axis_tilt_deg=t, axis_reference_row=r, valid_mask=mask, return_info=True,
-            check=self._check, on_iteration=save)
+        if algorithm == 'accelerated sirt':
+            if use_gpu is False:
+                raise ValueError('Accelerated SIRT needs the GPU')
+            M = _load(code_dir, 'projection_matching')
+            measured = np.ones(stack.shape, bool) if mask is None else mask
+            volume, p = M.reconstruct(
+                stack, angles, measured, int(n_iter), self._check, tv=float(tv_weight),
+                on_iteration=save, positivity=bool(positivity), rotation_center=c,
+                axis_tilt_deg=t, axis_reference_row=r,
+                output_size=int(output_size) if int(output_size) > 0 else None)
+            d = (p - stack)[measured]
+            rmse = float(np.sqrt(np.mean(d ** 2)))
+            info = dict(used_gpu=True, rmse_history=[rmse], relative_residual=float(
+                np.linalg.norm(d) / max(np.linalg.norm(stack[measured]), 1e-12)))
+        else:
+            volume, info = rec.tomography_reconstruction(
+                stack, angles, algorithm=algorithm, n_iter=int(n_iter),
+                relaxation=float(relaxation),
+                output_size=int(output_size) if int(output_size) > 0 else None,
+                positivity=bool(positivity), order=1, mode='constant', use_gpu=use_gpu,
+                tv_weight=float(tv_weight), tv_iterations=int(tv_iterations),
+                tv_step=float(tv_step), verbose=True, rotation_center=c,
+                axis_tilt_deg=t, axis_reference_row=r, valid_mask=mask, return_info=True,
+                check=self._check, on_iteration=save)
         if not np.isfinite(volume).all():
             raise RuntimeError('Reconstruction contains nonfinite values')
         print('  relative residual %.4f | GPU used: %s | final RMSE %.5g'

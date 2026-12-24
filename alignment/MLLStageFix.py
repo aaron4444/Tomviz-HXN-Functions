@@ -117,7 +117,7 @@ def _nmse(a, b, margin):
 
 def scan_stage_parameters(dataset, rotation_axis=1, shift_min=-5.0, shift_max=5.0,
                           shift_steps=41, scaling_min=0.95, scaling_max=1.05,
-                          scaling_steps=41, window=2, smoothing=1.0, highpass=0.0,
+                          scaling_steps=41, window=2, smoothing=None, highpass=0.0,
                           border=0.0, max_size=200, gradient=True, progress=None):
     """Score each (angle_shift, scaling_Z) on a grid, with scaling_X = 1.
 
@@ -149,6 +149,11 @@ def scan_stage_parameters(dataset, rotation_axis=1, shift_min=-5.0, shift_max=5.
 
     big = max(arr.shape[0], arr.shape[1])
     binning = max(1, int(round(big / float(max_size)))) if max_size else 1
+
+    # A fine lattice also matches one row off, which gives a wrong scaling, unless it is
+    # smoothed a little; too much smoothing makes the scaling too small.
+    if smoothing is None:
+        smoothing = big / binning / 125.0
 
     def frame(i):  # (other, scan), float64, binned, smoothed, nonfinite -> 0
         f = np.moveaxis(np.asarray(arr[:, :, i], dtype=np.float64), scan_axis, 1)
@@ -191,22 +196,19 @@ def scan_stage_parameters(dataset, rotation_axis=1, shift_min=-5.0, shift_max=5.
     shift_grid = np.linspace(shift_min, shift_max, int(shift_steps))
     scaling_grid = np.linspace(scaling_min, scaling_max, int(scaling_steps))
 
-    # A shift measured between frames of different size is off by several pixels, which
-    # biases the scaling. Measure it again at the best parameters until they settle.
-    bi, bj, best = None, None, None
-    for _ in range(6):
-        previous = (bi, bj)
-        shifts_px = measure_shifts(*((0.0, 1.0) if bi is None
-                                     else (shift_grid[bi], scaling_grid[bj])))
-        max_t = max(max(abs(v) for v in t) for t in shifts_px.values())
-        margin = (int(np.ceil(max_t + 2 + border * shape[0])),
-                  int(np.ceil(max_t + 2 + grow * shape[1] / 2 + border * shape[1])))
-        mse = np.full((len(shift_grid), len(scaling_grid), 2), np.nan)
-        total = len(shift_grid)
-        for si, s in enumerate(shift_grid):
+    def evaluate(shifts_px, shift_values, scaling_values, report=None):
+        """Mean mismatch at +45 and at -45 for all given parameters."""
+        # Each direction has its own margin, at most 30% of the frame: a narrow frame that
+        # moved far the other way would otherwise have nothing left to compare.
+        reach = [max(abs(t[k]) for t in shifts_px.values()) for k in (0, 1)]
+        margin = [reach[0] + 2 + border * shape[0],
+                  reach[1] + 2 + (grow / 2 + border) * shape[1]]
+        margin = tuple(int(min(np.ceil(m), 0.3 * n)) for m, n in zip(margin, shape))
+        mse = np.full((len(shift_values), len(scaling_values), 2), np.nan)
+        for si, s in enumerate(shift_values):
             fx = scale_factors(angles, s, 1.0, 1.0)  # X-piezo frames do not depend on Z
             x_cache = {}
-            for zi, rz in enumerate(scaling_grid):
+            for zi, rz in enumerate(scaling_values):
                 f = scale_factors(angles, s, 1.0, rz)
                 acc = {1: [], -1: []}
                 for z, x, sign in pairs:
@@ -215,11 +217,34 @@ def scan_stage_parameters(dataset, rotation_axis=1, shift_min=-5.0, shift_max=5.
                     to, ts = shifts_px[(z, x)]
                     zc = _scan_scale(frames[z], f[z], ts, to)
                     acc[sign].append(_nmse(x_cache[x], zc, margin))
-                mse[si, zi, 0] = np.nanmean(acc[1])
-                mse[si, zi, 1] = np.nanmean(acc[-1])
-            if progress is not None:
-                progress(si + 1, total)
+                for k, sign in enumerate((1, -1)):
+                    values = [v for v in acc[sign] if np.isfinite(v)]
+                    if values:
+                        mse[si, zi, k] = np.mean(values)
+            if report is not None:
+                report(si)
+        return mse
 
+    # The shift between two frames depends on their scaling, and a periodic sample (a
+    # nanoparticle lattice) also matches when shifted by one row, which gives a wrong scaling
+    # that looks settled. So measure the shifts for many parameters, compare at exactly those,
+    # and start from the best.
+    starts = [(s, rz) for s in np.unique(np.clip([-0.5, 0.0, 0.5], shift_min, shift_max))
+              for rz in np.linspace(scaling_min, scaling_max, 13)]
+    scores = [evaluate(measure_shifts(s, rz), [s], [rz]).mean() for s, rz in starts]
+    if not np.isfinite(scores).any():
+        raise ValueError('The projections at +-45 deg hardly overlap. Align the series '
+                         'first (translation only), then fit the stage scaling.')
+    start = starts[int(np.nanargmin(scores))]
+
+    # Measure the shifts again at the best parameters until they settle.
+    bi, bj, best = None, None, None
+    for _ in range(6):
+        previous = (bi, bj)
+        shifts_px = measure_shifts(*(start if bi is None else (shift_grid[bi], scaling_grid[bj])))
+        total = len(shift_grid)
+        mse = evaluate(shifts_px, shift_grid, scaling_grid,
+                       None if progress is None else lambda si: progress(si + 1, total))
         both = mse.mean(axis=2)
         bi, bj = np.unravel_index(np.nanargmin(both), both.shape)
         if best is None or both[bi, bj] < best[0]:

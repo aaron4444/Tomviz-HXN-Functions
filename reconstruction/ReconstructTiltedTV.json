@@ -43,6 +43,9 @@
         },
         {
           "SIRT": 1
+        },
+        {
+          "Accelerated SIRT (GPU; no relaxation or TV steps)": 2
         }
       ]
     },

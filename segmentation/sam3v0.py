@@ -98,7 +98,7 @@ def run_axis_inference(
 
 
 def run_inference_all_axes(
-    ckpt: Path, vol_u8: np.ndarray, text_prompt: str,
+    ckpt: Path, vol_u8: np.ndarray, text_prompt: str, confidence: float = CONF_THRESH,
 ) -> dict[str, np.ndarray]:
     print(f"Loading model from {ckpt} ...")
     torch.backends.cuda.matmul.allow_tf32 = True
@@ -106,7 +106,7 @@ def run_inference_all_axes(
         checkpoint_path=str(ckpt), load_from_HF=False,
         enable_segmentation=True, device="cuda", eval_mode=True,
     )
-    processor = Sam3Processor(model, confidence_threshold=CONF_THRESH)
+    processor = Sam3Processor(model, confidence_threshold=confidence)
     print(f"  volume: {vol_u8.shape}")
     print(f"  text prompt: {text_prompt!r}")
 
@@ -220,21 +220,28 @@ def load_volume(tiff_path: Path) -> np.ndarray:
 
 class SAM3V0(tomviz.nodes.TransformNode):
     
-    def transform(self, inputs, ckpt, threshold, min_size, text_prompt):
+    def transform(self, inputs, ckpt, threshold, min_size, text_prompt,
+                  confidence=CONF_THRESH):
+        # Only the active array: the model runs on every slice along three axes, which takes
+        # minutes per array.
         dataset = inputs["volume"]
-        
-        def sam3(scalar):
-        
-            vol_u8 = norm_to_uint8(scalar.astype(np.float32))
-
-            samseg = run_inference_all_axes(ckpt=ckpt, vol_u8=vol_u8, text_prompt=text_prompt)
-            print(f"  per-axis agreement (threshold={threshold}):")
-            binary= vote(samseg, threshold=threshold)
-        
-            labels = stitch_instances(binary, min_voxels=min_size)
-            return labels
-        
-        output = dataset.apply_to_each_scalar_array(sam3)
-       
+        name = dataset.active_name
+        volume = np.nan_to_num(np.asarray(dataset.active_scalars, np.float32),
+                               nan=0, posinf=0, neginf=0)
+        if volume.ndim != 3:
+            raise ValueError("SAM 3 needs a 3D volume")
+        if not Path(ckpt).is_file():
+            raise ValueError("The SAM 3 weights were not found: %s" % ckpt)
+        print("Segmenting the active array: %s" % name)
+        masks = run_inference_all_axes(ckpt=ckpt, vol_u8=norm_to_uint8(volume),
+                                       text_prompt=text_prompt, confidence=float(confidence))
+        threshold = int(threshold)      # Tomviz can pass a list choice as text
+        print(f"  per-axis agreement (threshold={threshold}):")
+        labels = stitch_instances(vote(masks, threshold=threshold), min_voxels=int(min_size))
+        if not labels.any():
+            print("Nothing was found: the output is empty. Try a plain word for the shape (dots, "
+                  "circle), a lower confidence, or weights trained on such images.")
+        output = dataset.empty_copy()
+        output.set_scalars(name, np.asfortranarray(labels))
+        output.active_name = name
         return {"labels": output}
-    

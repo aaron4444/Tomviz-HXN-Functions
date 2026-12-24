@@ -26,6 +26,8 @@ OPERATORS = {
     'preprocessing': {
         'NormalizeProjections': None,
         'NormalizeFrameSums': 'tomobar',
+        'CleanTiltSeries': 'tomobar',
+        'SelfAbsorption': 'tomobar',
         'ProbeDeconvolution': 'tomobar',
         'FuseModalities': 'tomobar',
         'FuseHAADF': 'tomobar',
@@ -42,6 +44,7 @@ OPERATORS = {
         'AlignTomographyStack': 'tomobar',
         'ResampleSavedTransforms': 'tomobar',
         'GenfireAngularRefinement': 'tomobar',
+        'ProjectionMatching': 'tomobar',
         'FindRotationCenter': 'tomobar',
         'FindRotationAxis': 'tomobar',
     },

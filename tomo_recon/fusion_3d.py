@@ -32,7 +32,8 @@ class Setup:
                              'the array "%s"), then align all arrays together.' % C.GUIDES[kind])
         name = name or self.image.active_name
         self.names = [n for n in C.element_names(self.maps, p.get('selected_scalars'),
-                                                 kind == 'haadf') if n != name]
+                                                 kind == 'haadf')
+                      if kind == 'haadf' or n != name]
         axis = p.get('rotation_axis', 1)
         self.axis = int(axis)
         self.angles, self.image_angles = (self._angles(d) for d in (self.maps, self.image))

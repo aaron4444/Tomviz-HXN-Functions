@@ -101,6 +101,13 @@
       "default": true
     },
     {
+      "name": "all_scanned",
+      "label": "Every pixel was scanned",
+      "description": "Tick this for weak maps with many pixels without a count. Otherwise a map with gaps in its bright areas is taken for a sparse scan.",
+      "type": "bool",
+      "default": false
+    },
+    {
       "name": "code_dir",
       "label": "Code folder (has the tomo_recon .py files)",
       "type": "directory",

@@ -30,11 +30,7 @@ def _inputs(inputs):
     maps, probe = inputs.get('volume'), inputs.get('probe')
     if maps is None or probe is None:
         raise ValueError('Connect both inputs: the maps and the ptychography probe')
-    name = next((n for n in probe.scalars_names if 'ampl' in n.lower()), None)
-    if name is None:
-        raise ValueError('The probe input has no array with "amplitude" in its name. '
-                         'Its arrays are: %s' % ', '.join(probe.scalars_names))
-    return maps, probe, name
+    return maps, probe, __import__('fusion_common').amplitude_name(probe)
 
 
 def _pairs(maps, probe, probe_name):
@@ -42,10 +38,7 @@ def _pairs(maps, probe, probe_name):
     n, m = maps.active_scalars.shape[2], probe.scalars(probe_name).shape[2]
     a, b = maps.scan_ids, probe.scan_ids
     if a is None or b is None or len(a) != n or len(b) != m:
-        if n != m:
-            raise ValueError('There are %d maps but %d probe frames, and no scan IDs to '
-                             'match them' % (n, m))
-        return [(i, i) for i in range(n)]
+        return __import__('fusion_common').match_probe(maps, probe)
     where = {int(s): i for i, s in enumerate(b)}
     pairs = [(i, where[int(s)]) for i, s in enumerate(a) if int(s) in where]
     if not pairs:

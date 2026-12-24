@@ -81,8 +81,8 @@ def _tilt_series(ds, replace_nonfinite=True, rotation_axis=0):
     stack = np.array(_view(arr, rotation_axis), dtype=np.float32, order='C')
     angles = getattr(ds, 'tilt_angles', None)
     if angles is None or len(angles) != stack.shape[0]:
-        raise ValueError('Tilt angles (degrees) matching the %d projections are '
-                         'required' % stack.shape[0])
+        raise ValueError('Tilt angles for all %d projections are needed. A TIFF has none: '
+                         'add them with Tomviz\'s Set Tilt Angles.' % stack.shape[0])
     a = np.rad2deg(np.unwrap(np.deg2rad(np.asarray(angles, float))))
     if not np.isfinite(a).all() or np.unique(np.round(a, 7)).size < 6:
         raise ValueError('Need at least six distinct finite tilt angles')

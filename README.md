@@ -120,6 +120,21 @@ above after editing an original.
     **Array Y** in every one.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
+- **A complete run from raw maps**, as used for the AuAg samples: Clean Tilt Series (1.2b), MLL
+  Stage Scaling Fix (2.2, Scan button), Pre-alignment (2.3) or Align Tomography Stack (2.4),
+  Refine by Projection Matching (2.9), then 3.1 with "Accelerated SIRT" and the
+  `rotation_axis.json` and transforms that 2.9 saved.
+- **Projection matching** (2.9) reports a misfit before and after; it should fall clearly. It
+  corrects positions, not wrong sizes, so do the stage fix first. Start from the center of mass
+  only if the whole sample is in the image at every tilt.
+- **MLL stage fit:** the ratio of XRF maps and ptychography differs (about 1.04 and 0.99 for the
+  AuAg samples of December 2026), so fit and correct them separately.
+- **Self-absorption** (1.6b) matters for Ag_L or Au_M in micrometers of gold: up to 60% was lost.
+  Correct aligned maps before comparing amounts. Check it on a second line of the absorber
+  (Au_M against Au_L) and enter that strength for maps too weak to fit.
+- **Accelerated SIRT** (in 3.1) fitted the AuAg maps better than SART with its defaults, and
+  faster. "Relaxation", "TV iterations" and "TV step" have no effect on it. A TV weight of 0.0003
+  suited strong maps and 0.003 weak ones; 0.01 was too much.
 - **Comparing reconstructions.** ToMoBAR Compare & Run (3.8) reconstructs one slice with
   every method, regularizer or strength and shows them side by side. "Prediction error" is
   measured on every ninth projection, which is left out for that purpose. Small differences
@@ -127,7 +142,7 @@ above after editing an original.
   negative values untick "Keep values positive".
 - **Probe Deconvolution** (1.6) needs the maps and the ptychography probe. Enter the pixel
   size of the ptychography image, because probe files do not contain it. Then press
-  "Suggest settings". "Misfit" near 1 is right, above it is too smooth, below it fits noise.
+  "Suggest settings". The default strength of 1 blurred the lattice of the AuAg samples; 0.15 kept it. "Misfit" near 1 is right, above it is too smooth, below it fits noise.
 - **Fusion** (1.7) needs the maps, the ptychography object and the probe, before alignment.
   It includes Probe Deconvolution, so use one of them. "Check the match" first, then
   "Suggest settings", which hides half of the X-ray counts, predicts them, and uses the
@@ -166,7 +181,10 @@ above after editing an original.
   from Find Rotation Axis.
 - **Tilted TV weight.** Keep it at about 0.001 or below; 0.01 was unstable in testing.
 - **ToMoBAR input** must be positive and normalized. Run **Normalize Projections** first.
-- **Tilt angles** must be set, one per projection. TIFF files don't carry them.
+- **TIFF files** have no tilt angles, pixel size or scan IDs. Add the angles with Tomviz's *Set Tilt
+  Angles* first. Fusion and deconvolution then match images by angle; without angles, by order,
+  and one probe is used for every map. Weak maps with many empty pixels look like a sparse scan:
+  tick "Every pixel was scanned" in 1.7 or 1.8, or enter `all` as the mask in 1.9a or 1.9b.
 - **Order:** normalize, align, Find Rotation Axis (set its output folder), then
   Reconstruct Tilted TV with the `rotation_axis.json` it wrote.
 - **ReconstructPFITRE:** rho defaults to 300, which gave clean results on the chip Cu stack;

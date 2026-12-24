@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "name": "SelfAbsorption",
+  "label": "1.6b Pre-processing: Self-absorption Correction (aligned XRF)",
+  "description": "Corrects soft X-ray lines (such as Ag_L or Au_M) for absorption in the sample on the way to the detector, using the reconstruction of a hard line of the heavy element (such as Au_L). The series must be aligned with the rotation axis in the middle column (2.9). The strength and the side of the detector can be fitted.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "TiltSeries"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "selected_scalars",
+      "label": "Maps to correct",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "absorber",
+      "label": "Array of the absorbing element",
+      "type": "string",
+      "default": "Au_L"
+    },
+    {
+      "name": "side",
+      "label": "The detector is at",
+      "description": "Which end of the columns across the axis faces the fluorescence detector.",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Find it": 0
+        },
+        {
+          "the end of the image (last column)": 1
+        },
+        {
+          "the start of the image (first column)": 2
+        }
+      ]
+    },
+    {
+      "name": "strength",
+      "label": "Absorption exponent over the thickest absorber (0 = fit)",
+      "description": "A weak map cannot be fitted: correct a stronger line of similar energy first and enter its value.",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 5.0
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

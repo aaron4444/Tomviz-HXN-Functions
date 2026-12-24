@@ -2,15 +2,16 @@
   "schemaVersion":2,
   "name": "sam3 seg",
   "label": "4.2 Segmentation: SAM 3",
-  "description": "segmentation of 3D data",
+  "description": "Finds the objects named in the text prompt in the active array. Slow: every slice along all three axes.",
   "tomviz_pipeline_env": "/nsls2/data2/hxn/legacy/home/home/SYNAPS/hgoel1/sam3/.dev_env",
   "inputs": [{"name":"volume", "type":"ImageData"}],
   "outputs": [{"name":"labels", "type":"ImageData"}],
   
   "parameters": [
     { "name": "ckpt", "label": "ckpt path", "type": "file", "default": "/nsls2/data2/hxn/legacy/home/home/SYNAPS/hgoel1/sam3/runs/ibm_pcm_ft_rich_prompts/checkpoints/checkpoint.pt"},
-    { "name": "threshold", "label": "threshold", "type": "enumeration", "options": [{"1": 1}, {"2": 2}, {"3": 3}], "default":"2"},
+    { "name": "threshold", "label": "Slice directions that must agree", "type": "enumeration", "options": [{"1": 1}, {"2": 2}, {"3": 3}], "default": 1},
     { "name": "min_size", "label": "minimum size", "type": "int", "default": 50, "minimum": 10 },
-    { "name": "text_prompt", "label": "text prompt", "type": "string", "default": "particles" }
+    { "name": "text_prompt", "label": "text prompt", "type": "string", "default": "particles" },
+    { "name": "confidence", "label": "Lowest confidence", "type": "double", "default": 0.3, "minimum": 0.0, "maximum": 1.0, "precision": 2, "step": 0.05 }
   ]
 }

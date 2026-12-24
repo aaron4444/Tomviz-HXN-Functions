@@ -12,8 +12,8 @@ import sparse_inpainting as I
 class Setup:
     """The connected data, checked, and which frames belong together."""
 
-    def __init__(self, kind, inputs, selected):
-        self.kind = kind
+    def __init__(self, kind, inputs, selected, all_scanned=False):
+        self.kind, self.all_scanned = kind, bool(all_scanned)
         phase = kind == 'phase'
         self.what = 'phase' if phase else 'HAADF'
         self.maps, self.image = inputs.get('volume'), inputs.get('phase' if phase else 'haadf')
@@ -22,15 +22,12 @@ class Setup:
             raise ValueError('Connect all inputs: the element maps and %s' % (
                 'the ptychography object and probe' if phase else 'the HAADF image'))
         self.name = C.guide_name(self.image, kind)
-        if self.name is None and phase:
+        if self.name is None and phase and len(self.image.scalars_names) > 1:
             raise ValueError('The phase input has no array with "phase" in its name. Its arrays '
                              'are: %s' % ', '.join(self.image.scalars_names))
         self.name = self.name or self.image.active_name
         if phase:
-            self.amplitude = next((n for n in self.probe.scalars_names if 'ampl' in n.lower()), None)
-            if self.amplitude is None:
-                raise ValueError('The probe input has no array with "amplitude" in its name. Its '
-                                 'arrays are: %s' % ', '.join(self.probe.scalars_names))
+            self.amplitude = C.amplitude_name(self.probe)
         self.names = C.element_names(self.maps, selected, not phase)
         self.pairs = self._pairs()
 
@@ -46,20 +43,19 @@ class Setup:
             if not pairs:
                 raise ValueError('The inputs have no scan IDs in common')
             return pairs
-        angles = [d.tilt_angles for d in data]
-        if self.kind == 'haadf' and all(a is not None and len(a) == n
-                                        for a, n in zip(angles, counts)):
-            # HAADF is often recorded at more tilts than the spectra: take the nearest.
-            a, b = (np.asarray(v, float) for v in angles)
-            near = np.abs(a[:, None] - b[None]).argmin(1)
-            pairs = [(i, int(j)) for i, j in enumerate(near) if abs(a[i] - b[j]) < 0.5]
-            if not pairs:
-                raise ValueError('No HAADF image was recorded within 0.5 degrees of a map')
-            return pairs
-        if len(set(counts)) > 1:
-            raise ValueError('The inputs have %s images, and no scan IDs%s to match them' % (
-                ', '.join(map(str, counts)), '' if self.kind == 'phase' else ' or tilt angles'))
-        return [(i,) * len(data) for i in range(counts[0])]
+        # HAADF is often recorded at more tilts than the spectra: take the nearest.
+        pairs = C.match_angles(self.maps, self.image)
+        if pairs is None:
+            if counts[0] != counts[1]:
+                raise ValueError('The inputs have %d and %d images, and no scan IDs or tilt '
+                                 'angles to match them' % tuple(counts[:2]))
+            pairs = [(i, i) for i in range(counts[0])]
+        if not pairs:
+            raise ValueError('No %s image was recorded within 0.5 degrees of a map' % self.what)
+        if self.probe is not None:
+            probe = dict(C.match_probe(self.maps, self.probe))
+            pairs = [(i, j, probe[i]) for i, j in pairs if i in probe]
+        return pairs
 
     def prepare(self, pairs, measured):
         """Maps and image of these pairs on one grid, where the image exists, and the probe
@@ -68,7 +64,7 @@ class Setup:
         C.same_unit(mine, theirs, 'The %s' % self.what)
         first = [p[0] for p in pairs]
         data = np.stack([C.frames(self.maps.scalars(n), first, raw=True) for n in self.names])
-        self.seen = I.find_mask(data)
+        self.seen = np.isfinite(data).any(0) if self.all_scanned else I.find_mask(data)
         data = np.maximum(np.nan_to_num(data, nan=0, posinf=0, neginf=0), 0)
         images, mask = F.resample_phase(C.frames(self.image.scalars(self.name),
                                                  [p[1] for p in pairs]),
@@ -112,9 +108,9 @@ def _share(found, data):
 
 def run(node, kind, inputs, selected_scalars=None, element_settings='', influence=0.1,
         smoothing=0.25, measured_probe=True, gamma=-1.0, blur=-1.0, iterations=40, max_shift=5.0,
-        fuse_maps=True):
+        fuse_maps=True, all_scanned=False):
     title = type(node).__name__
-    s = Setup(kind, inputs, selected_scalars)
+    s = Setup(kind, inputs, selected_scalars, all_scanned)
     maps, names, pairs = s.maps, s.names, s.pairs
     settings = C.element_settings(element_settings, names, influence, smoothing)
     if len(pairs) < maps.active_scalars.shape[2]:
@@ -138,9 +134,10 @@ def run(node, kind, inputs, selected_scalars=None, element_settings='', influenc
         results = data
         if fuse_maps:
             if found.sparse:
-                raise ValueError('Most pixels of these maps are empty. Untick "Fuse the maps" to '
-                                 'only add the %s to them, then use one of the inpainting '
-                                 'operators.' % s.what)
+                raise ValueError('Many pixels of these maps are empty. If they are only weak, tick '
+                                 '"Every pixel was scanned". If the scan was sparse, untick "Fuse '
+                                 'the maps" to only add the %s to them, then use one of the '
+                                 'inpainting operators.' % s.what)
             for name, part, pair in zip(names, share, settings):
                 print('  %s: %.0f%% of the %s, influence %g, smoothing %g'
                       % (name, 100 * part, s.what, *pair))
@@ -173,7 +170,7 @@ _matched = {}            # the last match: every button needs it and it does not
 def preview(kind, action, inputs, parameters, controls, show, check):
     """Called by the panel. show() adds one image; see OperatorPreviewWorker.py."""
     p = dict(parameters)
-    s = Setup(kind, inputs, p.get('selected_scalars'))
+    s = Setup(kind, inputs, p.get('selected_scalars'), p.get('all_scanned'))
     maps, names, pairs = s.maps, s.names, s.pairs
     index = int(controls.get('frame', -1))
     index = len(pairs) // 2 if index < 0 else min(index, len(pairs) - 1)
@@ -182,7 +179,7 @@ def preview(kind, action, inputs, parameters, controls, show, check):
     measured, max_shift = bool(p.get('measured_probe')), float(p['max_shift'])
     gamma, gauss = float(p.get('gamma', 1)), float(p.get('blur', -1))
     key = (id(s.maps), id(s.image), id(s.probe), tuple(names), index, measured, max_shift, gamma,
-           gauss)
+           gauss, s.all_scanned)
     if key not in _matched:
         data, images, mask, kernels = s.prepare([pairs[i] for i in chosen], measured)
         found, images = s.match(data, images, mask, max_shift, gamma, gauss, check)
@@ -190,8 +187,9 @@ def preview(kind, action, inputs, parameters, controls, show, check):
         _matched[key] = data, images, mask, kernels, found
     data, images, mask, kernels, found = _matched[key]
     if found.sparse and action != 'match':
-        raise ValueError('Most pixels of these maps are empty. Untick "Fuse the maps", apply, and '
-                         'continue with one of the inpainting operators.')
+        raise ValueError('Many pixels of these maps are empty. If they are only weak, tick "Every '
+                         'pixel was scanned". If the scan was sparse, untick "Fuse the maps", '
+                         'apply, and continue with one of the inpainting operators.')
     share = _share(found, data)
     order = [int(i) for i in np.argsort(-share)]
     first = copy.copy(found)
