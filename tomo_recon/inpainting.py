@@ -170,7 +170,7 @@ def preview(kind, action, inputs, p, controls, show, check):
     method = _method(kind, p)
     measured = mask.mean()
     with_guide = 'guided by "%s"' % s.guide if s.guide else \
-        'without a guide image (Fuse XRF, Phase & Probe or Fuse EDS with HAADF can add one)'
+        'without a guide image (Fuse XRF, Phase and Probe or Fuse EDS with HAADF can add one)'
 
     if action == 'current':
         start = time.time()

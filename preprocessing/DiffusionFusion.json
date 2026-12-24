@@ -70,7 +70,7 @@
     ]
   },
   "name": "DiffusionFusion",
-  "label": "1.9b Pre-processing: Diffusion Inpainting & Fusion (AI, experimental)",
+  "label": "1.9b Pre-processing: Diffusion Inpainting and Fusion (AI, experimental)",
   "description": "EXPERIMENTAL. Restores and sharpens sparse or noisy element maps with a diffusion model that uses the phase or HAADF image. It draws several possible maps: their mean is the result, their spread the uncertainty. What it adds between measured pixels is an educated guess: check it against the uncertainty and the trial of a sparse scan.",
   "parameters": [
     {

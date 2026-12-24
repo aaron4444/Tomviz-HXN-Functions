@@ -28,7 +28,7 @@ class Setup:
             raise ValueError('Connect the aligned element maps and the aligned HAADF images')
         name = C.guide_name(self.image, kind)
         if name is None and kind == 'phase':
-            raise ValueError('The data has no phase. Run "Fuse XRF, Phase & Probe" first (it adds '
+            raise ValueError('The data has no phase. Run "Fuse XRF, Phase and Probe" first (it adds '
                              'the array "%s"), then align all arrays together.' % C.GUIDES[kind])
         name = name or self.image.active_name
         self.names = [n for n in C.element_names(self.maps, p.get('selected_scalars'),

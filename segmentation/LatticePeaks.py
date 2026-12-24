@@ -151,8 +151,12 @@ def preview(action, inputs, parameters, controls, show, check):
     filtered, label, _ = K.filter_domains(spectrum, [domains[i - 1] for i in keep], radius,
                                           threshold)
     label = np.r_[0, keep][label]
-    show(volume[index], 'Slice %d' % index, reference=True)
-    show(filtered[index], 'Slice %d, lattice only' % index)
+
+    def as_bright_as_map(image):        # the panel shows all images on one scale
+        low, high = np.percentile(image, (0.3, 99.7))
+        return (image - low) / max(high - low, 1e-30) * max(keep)
+    show(as_bright_as_map(volume[index]), 'Slice %d' % index, reference=True)
+    show(as_bright_as_map(filtered[index]), 'Slice %d, lattice only' % index)
     for j in sorted({n // 4, index, 3 * n // 4}):
         there = [int(q) for q in np.unique(label[j]) if q]
         show(label[j].astype(np.float32), 'Domains in slice %d' % j,

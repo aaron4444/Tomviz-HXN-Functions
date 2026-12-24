@@ -729,7 +729,7 @@ Implementation
 
 :::
 :::{class} ReconstructToMoBAR
-__3.8 Reconstruction: ToMoBAR Compare & Run__
+__3.8 Reconstruction: ToMoBAR Compare and Run__
 
 All ToMoBAR methods and a choice of regularizers. The panel reconstructs one slice many ways to compare them; the chosen settings then run on the whole volume.
 :::{method} transform(self, inputs, **parameters)
@@ -868,9 +868,9 @@ Implementation
 
 :::
 :::{class} FuseTomography
-__3.9a Reconstruction: 3D Fusion of XRF & Phase__
+__3.9a Reconstruction: 3D Fusion of XRF and Phase__
 
-Reconstructs all elements together so that they also reproduce the ptychography phase (fused multi-modal tomography). Input: the aligned tilt series with the elements and "Phase_on_maps", which "Fuse XRF, Phase & Probe" adds.
+Reconstructs all elements together so that they also reproduce the ptychography phase (fused multi-modal tomography). Input: the aligned tilt series with the elements and "Phase_on_maps", which "Fuse XRF, Phase and Probe" adds.
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
 How to use
@@ -968,7 +968,7 @@ Implementation
 
 :::
 :::{class} FuseTomographyHAADF
-__3.9b Reconstruction: 3D Fusion of EDS & HAADF (EM)__
+__3.9b Reconstruction: 3D Fusion of EDS and HAADF (EM)__
 
 Reconstructs all EDS or EELS elements together so that they also reproduce the HAADF tilt series (fused multi-modal tomography). Both must be aligned to the same axis; HAADF may have many more tilts.
 :::{method} transform(self, inputs, code_dir='', **parameters)

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "name": "FuseTomography",
-  "label": "3.9a Reconstruction: 3D Fusion of XRF & Phase",
-  "description": "Reconstructs all elements together so that they also reproduce the ptychography phase (fused multi-modal tomography). Input: the aligned tilt series with the elements and \"Phase_on_maps\", which \"Fuse XRF, Phase & Probe\" adds.",
+  "label": "3.9a Reconstruction: 3D Fusion of XRF and Phase",
+  "description": "Reconstructs all elements together so that they also reproduce the ptychography phase (fused multi-modal tomography). Input: the aligned tilt series with the elements and \"Phase_on_maps\", which \"Fuse XRF, Phase and Probe\" adds.",
   "supportsCancel": true,
   "widget": "OperatorPreviewWidget",
   "inputs": [

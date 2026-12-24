@@ -468,7 +468,7 @@ Implementation
 
 :::
 :::{class} FuseModalities
-__1.7 Pre-processing: Fuse XRF, Phase & Probe__
+__1.7 Pre-processing: Fuse XRF, Phase and Probe__
 
 Deconvolves element maps with the measured probe and sharpens them with the ptychography phase of the same scans, each element as much as it stands. Connect the maps, the ptychography object and the probe, before alignment. The phase is added as an array, for 3D fusion and inpainting. Includes Probe Deconvolution: do not use both.
 :::{method} transform(self, inputs, code_dir='', **parameters)
@@ -702,7 +702,7 @@ Implementation
 
 :::
 :::{class} DiffusionFusion
-__1.9b Pre-processing: Diffusion Inpainting & Fusion (AI, experimental)__
+__1.9b Pre-processing: Diffusion Inpainting and Fusion (AI, experimental)__
 
 EXPERIMENTAL. Restores and sharpens sparse or noisy element maps with a diffusion model that uses the phase or HAADF image. It draws several possible maps: their mean is the result, their spread the uncertainty. What it adds between measured pixels is an educated guess: check it against the uncertainty and the trial of a sparse scan.
 :::{method} transform(self, inputs, code_dir='', **parameters)

@@ -1,0 +1,153 @@
+diff --git a/tomviz/OperatorPreviewWidget.cxx b/tomviz/OperatorPreviewWidget.cxx
+index ca56e1ee..cb935426 100644
+--- a/tomviz/OperatorPreviewWidget.cxx
++++ b/tomviz/OperatorPreviewWidget.cxx
+@@ -17,6 +17,7 @@
+ 
+ #include <QCheckBox>
+ #include <QComboBox>
++#include <QDialog>
+ #include <QDir>
+ #include <QFile>
+ #include <QFutureWatcher>
+@@ -33,11 +34,13 @@
+ #include <QProcess>
+ #include <QProgressBar>
+ #include <QPushButton>
++#include <QScreen>
+ #include <QScrollArea>
+ #include <QScrollBar>
+ #include <QSlider>
+ #include <QSplitter>
+ #include <QTemporaryDir>
++#include <QTimer>
+ #include <QVBoxLayout>
+ #include <QtConcurrent>
+ 
+@@ -931,6 +934,30 @@ void OperatorPreviewWidget::setJSONDescription(const QString& json)
+   m_internal->setDescription(json);
+ }
+ 
++/// The default dialog is too narrow for the gallery and the form together.
++void OperatorPreviewWidget::showEvent(QShowEvent* event)
++{
++  CustomPythonNodeWidget::showEvent(event);
++  if (m_sized) {
++    return;
++  }
++  m_sized = true;
++  QTimer::singleShot(0, this, [this]() {
++    auto* dialog = qobject_cast<QDialog*>(window());
++    if (!dialog || !dialog->screen()) {
++      return;
++    }
++    QRect free = dialog->screen()->availableGeometry().adjusted(20, 40, -20, -20);
++    QSize size = dialog->size().expandedTo(QSize(1300, 760)).boundedTo(free.size());
++    if (size == dialog->size()) {
++      return;
++    }
++    dialog->resize(size);
++    dialog->move(std::clamp(dialog->x(), free.left(), free.right() - size.width() + 1),
++                 std::clamp(dialog->y(), free.top(), free.bottom() - size.height() + 1));
++  });
++}
++
+ void OperatorPreviewWidget::getValues(QMap<QString, QVariant>& map)
+ {
+   if (m_internal->form) {
+diff --git a/tomviz/OperatorPreviewWidget.h b/tomviz/OperatorPreviewWidget.h
+index 9bde555e..d681c26b 100644
+--- a/tomviz/OperatorPreviewWidget.h
++++ b/tomviz/OperatorPreviewWidget.h
+@@ -36,11 +36,15 @@ public:
+   void setNodeContext(pipeline::Node* node,
+                       pipeline::Pipeline* pipeline) override;
+ 
++protected:
++  void showEvent(QShowEvent* event) override;
++
+ private:
+   Q_DISABLE_COPY(OperatorPreviewWidget)
+ 
+   class Internal;
+   QScopedPointer<Internal> m_internal;
++  bool m_sized = false;
+ };
+ 
+ } // namespace tomviz
+diff --git a/tomviz/pipeline/ExternalNodeExecutor.cxx b/tomviz/pipeline/ExternalNodeExecutor.cxx
+index 75b996b3..332192e7 100644
+--- a/tomviz/pipeline/ExternalNodeExecutor.cxx
++++ b/tomviz/pipeline/ExternalNodeExecutor.cxx
+@@ -59,6 +59,31 @@ bool useSocketProgress()
+ #endif
+ }
+ 
++/// The target as the child process should see it: without anything that
++/// makes it run externally again. An operator description can ask for an
++/// external environment too, and deserialize() turns that into an executor;
++/// the child would then start a grandchild and only log its messages at
++/// debug level. "autoExecute" timers are the parent app's business.
++QJsonObject serializeForChild(Node* target)
++{
++  QJsonObject json = target->serialize();
++  json.remove(QStringLiteral("executor"));
++  json.remove(QStringLiteral("autoExecute"));
++  auto description = QJsonDocument::fromJson(
++    json.value(QStringLiteral("description")).toString().toUtf8());
++  if (description.isObject()) {
++    QJsonObject object = description.object();
++    if (object.contains(QStringLiteral("tomviz_pipeline_env")) ||
++        object.contains(QStringLiteral("externalOnly"))) {
++      object.remove(QStringLiteral("tomviz_pipeline_env"));
++      object.remove(QStringLiteral("externalOnly"));
++      json[QStringLiteral("description")] =
++        QString::fromUtf8(QJsonDocument(object).toJson());
++    }
++  }
++  return json;
++}
++
+ /// Write @a node's user-state bag as the `--node-state` sidecar the
+ /// CLI reads: {"nodes": {"<nodeId>": {...}}}.
+ bool writeNodeStateFile(Node* node, int nodeId, const QString& path)
+@@ -257,13 +282,7 @@ QString ExternalNodeExecutor::writeShimTvh5(Node* target,
+                << typeName;
+     return QString();
+   }
+-  // Strip the "executor" block so the subprocess doesn't recurse into
+-  // another ExternalNodeExecutor, and "autoExecute" — timers are the
+-  // parent app's business, not the child's.
+-  QJsonObject cloneJson = target->serialize();
+-  cloneJson.remove(QStringLiteral("executor"));
+-  cloneJson.remove(QStringLiteral("autoExecute"));
+-  targetClone->deserialize(cloneJson);
++  targetClone->deserialize(serializeForChild(target));
+   shim.addNode(targetClone);
+   shim.setNodeId(targetClone, kShimTargetId);
+   targetNodeId = kShimTargetId;
+@@ -310,10 +329,7 @@ QString ExternalNodeExecutor::writeCheckStateFile(Node* target,
+   }
+ 
+   Pipeline check;
+-  QJsonObject cloneJson = target->serialize();
+-  cloneJson.remove(QStringLiteral("executor"));
+-  cloneJson.remove(QStringLiteral("autoExecute"));
+-  clone->deserialize(cloneJson);
++  clone->deserialize(serializeForChild(target));
+   // Drop pending per-port metadata stashed by deserialize — the check
+   // never touches port data, so nothing should look resumable.
+   for (auto* port : clone->outputPorts()) {
+diff --git a/tomviz/pipeline/ProgressReader.cxx b/tomviz/pipeline/ProgressReader.cxx
+index f28b592d..ab2214d0 100644
+--- a/tomviz/pipeline/ProgressReader.cxx
++++ b/tomviz/pipeline/ProgressReader.cxx
+@@ -66,6 +66,8 @@ void ProgressReader::handleMessage(const QString& message)
+     } else if (type == QLatin1String("progress.data")) {
+       emit nodeProgressData(
+         nodeId, obj.value(QStringLiteral("value")).toString());
++    } else if (type == QLatin1String("output")) {
++      // What the kernel prints; it also arrives on the child's stdout.
+     } else {
+       qCritical() << QString("Unrecognized message type: %1").arg(type);
+     }

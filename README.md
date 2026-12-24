@@ -171,7 +171,7 @@ above after editing an original.
 - **Accelerated SIRT** (in 3.1) fitted the AuAg maps better than SART with its defaults, and
   faster. "Relaxation", "TV iterations" and "TV step" have no effect on it. A TV weight of 0.0003
   suited strong maps and 0.003 weak ones; 0.01 was too much.
-- **Comparing reconstructions.** ToMoBAR Compare & Run (3.8) reconstructs one slice with
+- **Comparing reconstructions.** ToMoBAR Compare and Run (3.8) reconstructs one slice with
   every method, regularizer or strength and shows them side by side. "Prediction error" is
   measured on every ninth projection, which is left out for that purpose. Small differences
   in it mean nothing: judge those by eye. Align first and set the axis. For phase with

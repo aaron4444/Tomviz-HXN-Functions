@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "FuseTomographyHAADF",
-  "label": "3.9b Reconstruction: 3D Fusion of EDS & HAADF (EM)",
+  "label": "3.9b Reconstruction: 3D Fusion of EDS and HAADF (EM)",
   "description": "Reconstructs all EDS or EELS elements together so that they also reproduce the HAADF tilt series (fused multi-modal tomography). Both must be aligned to the same axis; HAADF may have many more tilts.",
   "supportsCancel": true,
   "widget": "OperatorPreviewWidget",
