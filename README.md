@@ -9,9 +9,10 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), phase unwrapping, transpose |
 | `alignment/` | Stage correction, projection alignment, rotation center and axis |
 | `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE |
-| `segmentation/` | SAM 3, threshold mask |
+| `segmentation/` | Particle separation, lattice peaks and domains, SAM 3, threshold mask |
 | `other/` | BRISQUE and sinogram quality scores, data sources |
 | `tomo_recon/` | Python modules the operators import |
+| `docs/` | Reference of all operators and their parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. `make_docs.py` writes it from the `.json` files |
 | `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
 | `install.bat`, `install.sh` | Set up a new machine (both start `install.py`) |
@@ -19,6 +20,24 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
 | `test_operators.py` | Smoke test on synthetic data |
 | `tomviz_build/` | Windows build scripts and a source patch for Tomviz |
+| `.claude/skills/tomography/` | Tomography assistant for Claude Code (see "Assistant"). Its `tomo.py` inspects files and runs operators without the Tomviz window |
+
+## Assistant
+
+`.claude/skills/tomography` teaches Claude Code to align, reconstruct and segment with the
+operators here. Two ways to use it:
+
+- **From Tomviz**: "5.5 Other: Tomography Assistant (opens Claude Code)" saves a copy of the current data
+  with your question and opens Claude Code in a new window. Results come back as files:
+  open the `.tvsm` pipeline it saves with File > Load State.
+- **Without Tomviz**: open Claude Code in this folder, in a terminal or in the Code tab of the Claude
+  desktop app, and ask, or type `/tomography`.
+
+You need [Claude Code](https://code.claude.com/docs/en/setup) and your own Claude account
+with a plan that includes it. The first start opens Anthropic's sign-in page in the browser; no API key is needed,
+and Tomviz never sees the account. Claude Code asks before it runs commands. What it reads of your
+data is sent to Anthropic, so check that this is allowed for unpublished data.
+This project is not made or endorsed by Anthropic.
 
 ## Setup
 
@@ -131,6 +150,16 @@ above after editing an original.
     can give a sharp volume of the wrong size.
   - Find Rotation Center (2.6), a quick check. It does not measure the tilt of the axis.
   - GENFIRE (2.8), faster than 2.9 and a little less accurate.
+- **Separating touching particles** (4.4) works for dense lattices with a known or measurable
+  spacing. "Compare all methods" shows the outlines of each on a small block. On simulated
+  data (34 nm resolution, 50 nm lattice) the particle fit with lattice seeds scored 0.92
+  (F1), with blob seeds 0.83, the watersheds 0.2 to 0.89 and thresholds at most 0.69. Blob seeds are for
+  samples without a regular lattice.
+  Trust positions and numbers; the outlines do not measure the size or shape of a particle.
+- **Lattice peaks and domains** (4.6) labels the peaks in k-space with hkl and domain, and gives a
+  volume with only the lattice and a domain map. Its second output, `kspace`, can be shown like
+  any volume (axes in 1/um). In the panel: "Find peaks", then "Show each domain", then click a
+  domain to keep only that one. If the peaks fit no lattice, choose "Single peaks".
 - **Projection matching** (2.9) reports a misfit before and after; it should fall clearly. It
   corrects positions, not wrong sizes, so do the stage fix first. Start from the center of mass
   only if the whole sample is in the image at every tilt.

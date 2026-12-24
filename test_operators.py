@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -495,6 +496,75 @@ def check_diffusion():
         assert images and all(np.isfinite(i).all() for i in images), action
 
 
+def lattice_volumes(size=88, a=8.0):
+    """Two crystals of particles: volume, true positions, and the crystal of each."""
+    from scipy.ndimage import gaussian_filter
+    from scipy.spatial.transform import Rotation
+    turns = [Rotation.from_euler('xyz', q, degrees=True).as_matrix()
+             for q in ((10, 20, 5), (40, -15, 30))]
+    n = np.arange(-9, 10)
+    n = np.stack(np.meshgrid(n, n, n, indexing='ij'), -1).reshape(-1, 3)
+    sites, grains = [], []
+    for g, turn in enumerate(turns):
+        x = a * n @ turn.T
+        keep = (np.linalg.norm(x, axis=1) < size / 2 - 7) & ((x[:, 0] < -3, x[:, 0] > 3)[g])
+        sites.append(x[keep] + (size - 1) / 2)
+        grains += [g] * keep.sum()
+    sites, grains = np.concatenate(sites), np.array(grains)
+    v = np.zeros((size,) * 3, np.float32)
+    for i in np.ndindex(2, 2, 2):
+        j = np.floor(sites).astype(int)
+        np.add.at(v, tuple((j + i).T), np.abs(1 - np.array(i) - (sites - j)).prod(1))
+    v = gaussian_filter(v, 1.7)
+    v += np.random.default_rng(0).normal(0, 0.03 * v.max(), v.shape)
+    volume = Dataset({'Au_L': np.asfortranarray(np.maximum(v / v.max(), 0).astype(np.float32))},
+                     'Au_L')
+    volume.spacing = (6., 6., 6.)
+    return volume, sites, grains
+
+
+def check_segmentation():
+    """Particles and domains must be the ones that were put in."""
+    from scipy.spatial import cKDTree
+    maps, gold, grains = lattice_volumes()
+    script = load_script('SeparateParticles')
+    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    import particle_lattice as L
+    volume = L.norm(maps.scalars('Au_L'))
+    for method, least in zip(L.METHODS[:5], (0.97, 0.97, 0.95, 0.95, 0.9)):
+        labels, points, _ = L.find_particles(volume, 8.0, method)
+        found = (cKDTree(points).query(gold)[0] < 2).mean()
+        print('  %s: %.3f of the particles, %d found, %d true' % (method, found, len(points),
+                                                                 len(gold)))
+        assert found > least and len(points) < 1.1 * len(gold), method
+        assert labels.max() == len(points)
+    with tempfile.TemporaryDirectory() as tmp:
+        table = str(Path(tmp) / 'particles.csv')
+        out = run('SeparateParticles', maps, table_file=table)
+        assert abs(out.active_scalars.max() - len(gold)) < 0.05 * len(gold)
+        assert len(Path(table).read_text().splitlines()) == out.active_scalars.max() + 1
+
+    script = load_script('LatticePeaks')
+    spec = json.loads((OPERATORS / 'LatticePeaks.json').read_text('utf-8'))
+    values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
+    for extra in ({}, dict(lattice=3, spacing_min=30., spacing_max=60., count=3), dict(keep='2')):
+        node = script.LatticePeaks()
+        node._execution_context = ExecutionContext()
+        out = node.transform({'volume': maps}, **{**values, 'radius': 6.0, **extra})
+        assert set(out) == {'volume', 'kspace'}
+        assert np.isfinite(out['volume'].active_scalars).all()
+        if not extra:
+            j = np.round(gold).astype(int)
+            here = out['volume'].scalars('Domain')[tuple(j.T)].astype(int)
+            table = np.array([[(here[grains == g] == d).mean() for d in (1, 2)]
+                              for g in (0, 1)])
+            print('  domains: share of each crystal in domain 1 and 2:', table.round(2).tolist())
+            assert max(table[0, 0] + table[1, 1], table[0, 1] + table[1, 0]) > 1.6
+            assert out['kspace'].scalars('Peak number').max() >= 26
+        if extra.get('keep'):
+            assert set(np.unique(out['volume'].scalars('Domain'))) <= {0, 2}
+
+
 def check_previews():
     """Every button of the panels must give images whose settings can be used."""
     _, _, two = deconvolution_inputs()
@@ -508,7 +578,9 @@ def check_previews():
             ('FuseModalities', fusion_inputs()[2], {}),
             ('FuseHAADF', dict(em, haadf=same), {}),
             ('FuseTomographyHAADF', em, dict(iterations=30)),
-            ('SparseInpainting', {'volume': full}, dict(sweeps=8, patch_size=8))):
+            ('SparseInpainting', {'volume': full}, dict(sweeps=8, patch_size=8)),
+            ('SeparateParticles', {'volume': lattice_volumes()[0]}, {}),
+            ('LatticePeaks', {'volume': lattice_volumes()[0]}, dict(radius=6.))):
         spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
         values = {p['name']: p.get('default') for p in spec['parameters']}
         controls = {p['name']: p['default'] for p in spec['preview']['controls']}
@@ -632,6 +704,44 @@ def check_tiff_inputs():
         assert 'Set Tilt Angles' in str(e), e
 
 
+def check_docs():
+    """The operator reference must describe the operators as they are now."""
+    done = subprocess.run([sys.executable, str(OPERATORS.parent / 'make_docs.py'), '--check'],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def check_assistant():
+    """The assistant must get the data and the question, and its program must run steps."""
+    module = load_script('OpenAssistant')
+    opened = []
+    module.open_terminal = lambda command, folder: opened.append((command, folder))
+    data = tilt_series()
+    with tempfile.TemporaryDirectory() as tmp:
+        node = module.OpenAssistant()
+        node._execution_context = ExecutionContext()
+        values = dict(code_dir=str(OPERATORS.parent / 'tomo_recon'), work_dir=tmp,
+                      question='Where is the "axis" & why?')
+        out = node.transform({'volume': data}, claude_file=sys.executable, **values)['volume']
+        assert np.array_equal(out.active_scalars, data.active_scalars)
+        folder, = Path(tmp).iterdir()
+        assert values['question'] in (folder / 'request.md').read_text(encoding='utf-8')
+        (command, where), = opened
+        assert command[0] == sys.executable and folder.as_posix() in command[-1]
+        assert Path(where) == OPERATORS.parent
+        steps = Path(tmp) / 'steps.json'
+        steps.write_text(json.dumps([{'file': str(folder / 'data.emd')}, {
+            'operator': 'ReconstructTiltedTV',
+            'parameters': dict(manual_axis=True, rotation_center=31.5, n_iter=3)}]))
+        tool = [sys.executable, str(OPERATORS.parent / '.claude/skills/tomography/tomo.py')]
+        done = subprocess.run(tool + ['run', str(steps), str(Path(tmp) / 'out')],
+                              capture_output=True, text=True)
+        assert done.returncode == 0 and list((Path(tmp) / 'out').glob('*.emd')), done.stderr
+        done = subprocess.run(tool + ['inspect', str(folder / 'data.emd')],
+                              capture_output=True, text=True)
+        assert 'tilt series' in done.stdout, done.stderr
+
+
 def check_tester_window():
     """Run one operator over two values in the tester window, without showing it."""
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -717,7 +827,8 @@ def main():
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_tiff_inputs, check_previews, check_tester_window):
+                  check_segmentation, check_tiff_inputs, check_previews, check_docs, check_assistant,
+                  check_tester_window):
         try:
             check()
             print('PASS', check.__name__, flush=True)

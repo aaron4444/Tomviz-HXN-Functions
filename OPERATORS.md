@@ -28,6 +28,9 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | ReconstructTiltedTV | tilted-axis SART/SIRT + TV, or accelerated SIRT on the GPU |
 | ReconstructToMoBAR | FBP, Fourier, Landweber, SIRT, CGLS, or FISTA with TV, ROF, Huber TV, TGV, wavelet, non-local means or quadratic smoothing; panel compares them on one slice (needs `tomviz_build/operator-preview-widget.patch`) |
 | ReconstructRESIRE | tilted-axis RESIRE gradient descent (Pham et al., Sci. Rep. 13, 5624, 2023) |
+| SeparateParticles | numbers every particle of a dense lattice: joint fit of all particles, or watersheds from several kinds of seeds; panel compares them (needs `tomviz_build/operator-preview-widget.patch`) |
+| LatticePeaks | finds lattice peaks in k-space, sorts them into domains with hkl, filters each back to real space (outputs: volume, k-space); panel to pick a domain |
+| OpenAssistant | opens Claude Code in this repository with a copy of the data and a question (pass-through) |
 | OpenOperatorTester | opens `operator_tester.py` with a copy of the data (pass-through) |
 | ReconstructPFITRE | tilted-axis ADMM with the PFITRE CNN (github.com/chonghangzhao/PFITRE); needs its weights, torch, torchvision |
 

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 2,
+  "name": "OpenAssistant",
+  "label": "5.5 Other: Tomography Assistant (opens Claude Code)",
+  "description": "Opens Claude Code in a new window with a copy of this data and your question. It can inspect the data, run the operators of this collection, and save results and a pipeline to open here. You need Claude Code and a Claude account that includes it; you sign in there, not in Tomviz. What Claude reads of your data (numbers, pictures) is sent to Anthropic. The data in Tomviz is not changed.",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "question",
+      "label": "What do you want to do?",
+      "type": "string",
+      "default": "",
+      "description": "For example: find the rotation axis and reconstruct Au_L. You can also type it in the new window."
+    },
+    {
+      "name": "work_dir",
+      "label": "Folder for results (empty = tomography-assistant in your home folder)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "claude_file",
+      "label": "Claude Code program (empty = find it)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

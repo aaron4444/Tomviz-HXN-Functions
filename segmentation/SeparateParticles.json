@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 2,
+  "name": "SeparateParticles",
+  "label": "4.4 Segmentation: Separate Particles",
+  "description": "Finds every particle of a dense particle lattice in the active array, also when they touch in the reconstruction, and gives each its own number. Particles must be at least 3 voxels apart. The outlines follow the gaps between the particles; they are not a measurement of the particle size.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "method",
+      "label": "Method",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Particle fit, lattice seeds": 0
+        },
+        {
+          "Particle fit, blob seeds": 1
+        },
+        {
+          "Watershed, curvature seeds": 2
+        },
+        {
+          "Watershed, blob seeds": 3
+        },
+        {
+          "Watershed, distance seeds": 4
+        },
+        {
+          "Local threshold only": 5
+        }
+      ],
+      "description": "Lattice seeds were best on blurred simulated maps (F1 0.92, blob seeds 0.83, thresholds at most 0.7). Blob seeds assume no regular order: use them for disordered samples."
+    },
+    {
+      "name": "spacing",
+      "label": "Lattice spacing (0 = measure)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "description": "Distance between neighboring particles, in the unit of the voxels (nm).",
+      "precision": 2
+    },
+    {
+      "name": "spacing_min",
+      "label": "Smallest spacing to look for",
+      "type": "double",
+      "default": 40.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "spacing_max",
+      "label": "Largest spacing to look for",
+      "type": "double",
+      "default": 70.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "weakest",
+      "label": "Weakest particle (share of the median)",
+      "type": "double",
+      "default": 0.3,
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Only for the particle fits.",
+      "precision": 2,
+      "step": 0.05
+    },
+    {
+      "name": "table_file",
+      "label": "Save a table (CSV, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "Position, brightness and lattice order of each particle."
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": "A block around the chosen slice."
+      },
+      {
+        "name": "methods",
+        "label": "Compare all methods",
+        "description": "Click the best one to use it."
+      },
+      {
+        "name": "spacings",
+        "label": "Compare spacings",
+        "description": "The spacing 30% smaller to 30% larger."
+      }
+    ],
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice along the third axis (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ]
+  }
+}

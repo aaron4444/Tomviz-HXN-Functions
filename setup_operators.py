@@ -61,11 +61,14 @@ OPERATORS = {
     'segmentation': {
         'mask_above_threshold': 'pfitre',
         'sam3v0': 'sam',
+        'SeparateParticles': 'tomobar',
+        'LatticePeaks': 'tomobar',
     },
     'other': {
         'SinogramMetrics': 'tomobar',
         'BrisqueScore': 'pfitre',
         'OpenOperatorTester': 'tomobar',
+        'OpenAssistant': 'tomobar',
     },
 }
 

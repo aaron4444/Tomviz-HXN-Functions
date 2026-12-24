@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 2,
+  "name": "LatticePeaks",
+  "label": "4.6 Segmentation: Lattice Peaks and Domains (k-space)",
+  "description": "Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. In the panel, click a crystal to keep only that one.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    },
+    {
+      "name": "kspace",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lattice",
+      "label": "Lattice",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "simple cubic": 0
+        },
+        {
+          "fcc": 1
+        },
+        {
+          "bcc": 2
+        },
+        {
+          "single peaks (no lattice)": 3
+        }
+      ],
+      "description": "Single peaks labels every strong peak on its own; for samples whose peaks fit no lattice."
+    },
+    {
+      "name": "cell",
+      "label": "Cell edge (0 = find)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "description": "In the unit of the voxels (nm).",
+      "precision": 2
+    },
+    {
+      "name": "spacing_min",
+      "label": "Smallest cell (or peak spacing) to look for",
+      "type": "double",
+      "default": 40.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "spacing_max",
+      "label": "Largest cell (or peak spacing) to look for",
+      "type": "double",
+      "default": 70.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "count",
+      "label": "Most domains",
+      "type": "int",
+      "default": 12,
+      "minimum": 1,
+      "maximum": 40
+    },
+    {
+      "name": "minimum",
+      "label": "Weakest domain (share of the strongest)",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 2,
+      "step": 0.05
+    },
+    {
+      "name": "merge",
+      "label": "Same domain (or peak) if turned less than (degrees)",
+      "type": "double",
+      "default": 12.0,
+      "minimum": 0,
+      "maximum": 45,
+      "description": "A bent crystal has smeared peaks.",
+      "precision": 1
+    },
+    {
+      "name": "radius",
+      "label": "Window around each peak (1/um)",
+      "type": "double",
+      "default": 4.0,
+      "minimum": 0.01,
+      "maximum": 10000.0,
+      "description": "Small: cleaner lattice, coarser domain borders (about 500 / this value, in nm).",
+      "precision": 2
+    },
+    {
+      "name": "threshold",
+      "label": "Weakest lattice in the domain map",
+      "type": "double",
+      "default": 0.2,
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of the strongest lattice contrast; weaker places get domain 0.",
+      "precision": 2,
+      "step": 0.05
+    },
+    {
+      "name": "keep",
+      "label": "Keep only these domains",
+      "type": "string",
+      "default": "",
+      "description": "Numbers such as 1, 3. Empty keeps all. Clicking a domain in the panel fills it in."
+    },
+    {
+      "name": "table_file",
+      "label": "Save a table (CSV, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "hkl, position, spacing and strength of each peak."
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "peaks",
+        "label": "Find peaks",
+        "description": "k-space with the peaks of each domain."
+      },
+      {
+        "name": "domains",
+        "label": "Show each domain",
+        "description": "Real space with the peaks of one domain only. Click one to keep only that one."
+      },
+      {
+        "name": "map",
+        "label": "Domain map",
+        "description": "Which domain is where, in three slices."
+      }
+    ],
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice along the first axis (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      },
+      {
+        "name": "around",
+        "label": "Zoom of k-space",
+        "type": "double",
+        "default": 1.0,
+        "minimum": 1.0,
+        "maximum": 5.0
+      }
+    ]
+  }
+}
