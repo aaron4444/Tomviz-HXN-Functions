@@ -21,6 +21,7 @@ repository. If `local-operators/` is missing or an operator was edited, run `set
   Look at the picture.
 - `run STEPS.json OUT_FOLDER [--save FILE.tvsm]` runs operators without the Tomviz window and can
   save the same steps as a pipeline the user opens with File > Load State.
+- `stage FILE [ARRAY]` fits the two values that 2.2 MLL Stage Scaling Fix needs.
 - `compare A.emd B.emd` gives correlation and difference per array.
 - `resolution A.emd B.emd` compares reconstructions of every other tilt (Fourier shell correlation 0.143).
 
@@ -88,6 +89,6 @@ README.md ("Using them") has the details per operator. Read the part for the ope
 - Calculation in `tomo_recon/`, a thin operator (`.py` and `.json`, schemaVersion 2) in the section's folder, an
   entry in `setup_operators.py`, a test in `test_operators.py` with a known answer, a line in
   OPERATORS.md, how to use it in `docs/operator_notes.py` (then run `make_docs.py`). Labels start with their number in the menu.
-- Interactive panels: `"widget": "OperatorPreviewWidget"`, a `preview` block in the JSON and a
-  `preview()` function; `segmentation/LatticePeaks.*` is a short example.
+- This branch must work in Tomviz as released (3.1.1): no patches, no beamline servers. The `preview` and
+  `widget` entries in the JSON files are for another build; `setup_operators.py` leaves them out.
 - Run `setup_operators.py`, then `test_operators.py`: it must end with ALL PASSED.

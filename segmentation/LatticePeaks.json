@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "name": "LatticePeaks",
   "label": "4.6 Segmentation: Lattice Peaks and Domains (k-space)",
-  "description": "Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. In the panel, click a crystal to keep only that one.",
+  "description": "Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. Enter the number of a crystal to keep only that one.",
   "supportsCancel": true,
   "widget": "OperatorPreviewWidget",
   "inputs": [
@@ -125,7 +125,7 @@
       "label": "Keep only these domains",
       "type": "string",
       "default": "",
-      "description": "Numbers such as 1, 3. Empty keeps all. Clicking a domain in the panel fills it in."
+      "description": "Numbers such as 1, 3. Empty keeps all."
     },
     {
       "name": "table_file",

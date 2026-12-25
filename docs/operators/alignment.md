@@ -9,7 +9,7 @@ Rescale each projection along the scan direction to correct the X/Z piezo calibr
 :::{method} transform(self, inputs, rotation_axis=1, angle_shift=0.0, scaling_X=1.0, scaling_Z=1.0)
 :::
 How to use
-: Only for data taken with the MLL stage, before alignment. Press Scan to fit the values, separately for XRF maps and phase, and again for each beamtime cycle. Without it the volume has the wrong size across the axis, which no misfit shows.
+: Only for data taken with the MLL stage, before alignment. Fit the two values with `tomo.py stage FILE` (README, Using them), separately for XRF maps and phase, and again for each beamtime cycle. Without it the volume has the wrong size across the axis, which no misfit shows.
 
 Inputs
 : - __volume__ (*TiltSeries*)
@@ -50,7 +50,7 @@ Implementation
 
 : - **JSON descriptor:** `MLLStageFix.json`
 
-: - **Environment:** the Python of Tomviz
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} AlignCoMCrossCorrelation
@@ -141,7 +141,7 @@ Implementation
 
 : - **JSON descriptor:** `AlignCoMCrossCorrelation.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} AlignTomographyStack
@@ -286,7 +286,7 @@ Implementation
 
 : - **JSON descriptor:** `AlignTomographyStack.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} ResampleSavedTransforms
@@ -360,7 +360,7 @@ Implementation
 
 : - **JSON descriptor:** `ResampleSavedTransforms.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} FindRotationCenter
@@ -465,7 +465,7 @@ Implementation
 
 : - **JSON descriptor:** `FindRotationCenter.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} FindRotationAxis
@@ -601,7 +601,7 @@ Implementation
 
 : - **JSON descriptor:** `FindRotationAxis.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} GenfireAngularRefinement
@@ -784,7 +784,7 @@ Implementation
 
 : - **JSON descriptor:** `GenfireAngularRefinement.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} ProjectionMatching
@@ -866,6 +866,6 @@ Implementation
 
 : - **JSON descriptor:** `ProjectionMatching.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** `tomobar`
 
 :::

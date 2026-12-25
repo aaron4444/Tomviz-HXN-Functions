@@ -1,6 +1,6 @@
 # Segmentation
 
-This category contains 6 operator(s).
+This category contains 5 operator(s).
 
 :::{class} mask_above_threshold
 __4.1 Segmentation: Mask Above Threshold__
@@ -28,7 +28,7 @@ Implementation
 
 : - **JSON descriptor:** `mask_above_threshold.json`
 
-: - **Environment:** pfitre
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} sam3v0
@@ -82,49 +82,7 @@ Implementation
 
 : - **JSON descriptor:** `sam3v0.json`
 
-: - **Environment:** sam
-
-:::
-:::{class} TiledSegmentation
-__4.3 Segmentation: Tiled segmentation operator__
-
-Writes the volume to Tiled and polls for a segmentation result from an external process
-```{note}
-For the beamline. `setup_operators.py` does not add it to the menu.
-```
-
-:::{method} transform(self, dataset: Dataset, vote_threshold: int=2, min_component_voxels: int=50, text_prompt: str='IC feature')
-:::
-How to use
-: Only at the beamline: needs access to the Tiled server and `receiver_3d.py` running on the other computer. Not set up by `setup_operators.py`.
-
-Inputs
-: - __volume__ (*volume*)
-
-Parameters
-: - __vote_threshold__ (*int*) - Vote Threshold
-
-    - default: `2`
-    - minimum: `1`
-    - maximum: `3`
-
-: - __min_component_voxels__ (*int*) - Min Component Voxels
-
-    - default: `50`
-    - minimum: `1`
-
-: - __text_prompt__ (*string*) - Text Prompt
-
-    - default: `IC feature`
-
-Results
-: - __volume__ - the changed data
-
-Implementation
-
-: - **Python script:** `TiledSegmentation.py`
-
-: - **JSON descriptor:** `TiledSegmentation.json`
+: - **Runs in:** `sam`
 
 :::
 :::{class} SeparateParticles
@@ -134,7 +92,7 @@ Finds every particle of a dense particle lattice in the active array, also when 
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
 How to use
-: Use the reconstruction of the element that marks the particles. Leave the spacing at 0 to measure it, or press "Compare all methods" in the panel. Lattice seeds suit regular lattices, blob seeds disordered ones. Trust positions and numbers, not outlines.
+: Use the reconstruction of the element that marks the particles. Leave the spacing at 0 to measure it, and compare the methods on a small part. Lattice seeds suit regular lattices, blob seeds disordered ones. Trust positions and numbers, not outlines.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -199,19 +157,17 @@ Implementation
 
 : - **JSON descriptor:** `SeparateParticles.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Preview current settings, Compare all methods, Compare spacings
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} LatticePeaks
 __4.6 Segmentation: Lattice Peaks and Domains (k-space)__
 
-Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. In the panel, click a crystal to keep only that one.
+Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. Enter the number of a crystal to keep only that one.
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
 How to use
-: In the panel: "Find peaks", "Show each domain", then click a domain to keep only that one. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.
+: Run it once, look at the domain map and the table, then enter the domains to keep. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -283,7 +239,7 @@ Parameters
     - step: `0.05`
     - precision: 2 decimal places
 
-: - __keep__ (*string*) - Keep only these domains. Numbers such as 1, 3. Empty keeps all. Clicking a domain in the panel fills it in.
+: - __keep__ (*string*) - Keep only these domains. Numbers such as 1, 3. Empty keeps all.
 
     - default: `""`
 
@@ -308,9 +264,7 @@ Implementation
 
 : - **JSON descriptor:** `LatticePeaks.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Find peaks, Show each domain, Domain map
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} BondOrder
@@ -320,7 +274,7 @@ Finds how regular the neighbors of each particle are (q4, q6), and which particl
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
 How to use
-: Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Press "Compare tolerances" and click the best one, then "q4/q6 map": the bonds of a crystal gather at the cross. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.
+: Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Compare tolerances of 8 to 15 degrees: too small loses particles, too large joins crystals. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -425,8 +379,6 @@ Implementation
 
 : - **JSON descriptor:** `BondOrder.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** q4/q6 map, Crystal axes, Domains in a slice, Compare tolerances
+: - **Runs in:** `tomobar`
 
 :::

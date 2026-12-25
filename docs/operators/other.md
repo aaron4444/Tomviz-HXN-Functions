@@ -1,6 +1,6 @@
 # Other
 
-This category contains 5 operator(s).
+This category contains 4 operator(s).
 
 :::{class} SinogramMetrics
 __5.1 Other: Sinogram Smoothness Metrics__
@@ -52,7 +52,7 @@ Implementation
 
 : - **JSON descriptor:** `SinogramMetrics.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} BrisqueScore
@@ -101,7 +101,7 @@ Implementation
 
 : - **JSON descriptor:** `BrisqueScore.json`
 
-: - **Environment:** pfitre
+: - **Runs in:** `pfitre`
 
 :::
 :::{class} OpenOperatorTester
@@ -130,58 +130,7 @@ Implementation
 
 : - **JSON descriptor:** `OpenOperatorTester.json`
 
-: - **Environment:** tomobar
-
-:::
-:::{class} xrf_stack_classic
-__5.4 Other: Stack Fluor Source__
-
-Load an XRF element stack from tomo.h5, or fall back to TIFF globbing when tomo.h5 is unavailable.
-```{note}
-For the beamline. `setup_operators.py` does not add it to the menu.
-```
-
-:::{method} transform()
-:::
-How to use
-: A data source for the beamline: load an element from `tomo.h5`, or from the TIFF files of a list of scan IDs. Not set up by `setup_operators.py`.
-
-Inputs
-: - __volume__ (*volume*)
-
-Parameters
-: - __element__ (*string*) - Element
-
-    - default: `""`
-
-: - __sidlist_file__ (*file*) - SID List
-
-    - default: `""`
-
-: - __fluor_dir__ (*directory*) - Fluor Directory
-
-    - default: `""`
-
-: - __tomo_file__ (*file*) - tomo.h5 File
-
-    - default: `""`
-
-: - __flags__ (*bool*) - Print Diagnostics
-
-    - default: `False`
-
-: - __flip__ (*bool*) - Flip Projections
-
-    - default: `False`
-
-Results
-: - __volume__ - the changed data
-
-Implementation
-
-: - **Python script:** `xrf_stack_classic.py`
-
-: - **JSON descriptor:** `xrf_stack_classic.json`
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} OpenAssistant
@@ -222,6 +171,6 @@ Implementation
 
 : - **JSON descriptor:** `OpenAssistant.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** `tomobar`
 
 :::

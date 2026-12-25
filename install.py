@@ -168,7 +168,7 @@ def main():
         print('  To do by hand: ' + item)
     if not failed and not todo:
         print('  Everything is in place.')
-    print('  Tomviz itself is not installed by this script: see tomviz_build/README.md.')
+    print('  Tomviz itself is not installed by this script: https://github.com/OpenChemistry/tomviz/releases')
     return 1 if failed else 0
 
 

@@ -1,6 +1,6 @@
 # Reconstruction
 
-This category contains 10 operator(s).
+This category contains 9 operator(s).
 
 :::{class} ReconstructTiltedTV
 __3.1 Reconstruction: SART/SIRT + TV, tilted axis__
@@ -148,7 +148,7 @@ Implementation
 
 : - **JSON descriptor:** `ReconstructTiltedTV.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
 :::
 :::{class} ReconstructRESIRE
@@ -276,7 +276,7 @@ Implementation
 
 : - **JSON descriptor:** `ReconstructRESIRE.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
 :::
 :::{class} tomobar_slab2
@@ -362,7 +362,7 @@ Implementation
 
 : - **JSON descriptor:** `tomobar_slab2.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} ReconstructPFITRE
@@ -560,7 +560,7 @@ Implementation
 
 : - **JSON descriptor:** `ReconstructPFITRE.json`
 
-: - **Environment:** pfitre
+: - **Runs in:** `pfitre`
 
 :::
 :::{class} PFITRE_2d_centers
@@ -622,7 +622,7 @@ Implementation
 
 : - **JSON descriptor:** `PFITRE_2d_centers.json`
 
-: - **Environment:** pfitre
+: - **Runs in:** `pfitre`
 
 :::
 :::{class} PFITRE_150
@@ -678,64 +678,17 @@ Implementation
 
 : - **JSON descriptor:** `PFITRE_150.json`
 
-: - **Environment:** pfitre
-
-:::
-:::{class} PFITRE_TiledRemote
-__3.7 Reconstruction: PFITRE Remote__
-
-Writes the tilt-series volume to Tiled, waits for a remote PFITRE reconstruction, and loads the result back
-```{note}
-For the beamline. `setup_operators.py` does not add it to the menu.
-```
-
-:::{method} transform(self, dataset: Dataset, slice_index: int=0, start: int=100, end: int=105, num: int=5)
-:::
-How to use
-: Only at the beamline: needs access to the Tiled server and `receiver_pfitre_remote.py` running on the other computer. Not set up by `setup_operators.py`.
-
-Inputs
-: - __volume__ (*volume*)
-
-Parameters
-: - __slice_index__ (*int*) - Center slice index (detY)
-
-    - default: `0`
-    - minimum: `0`
-
-: - __start__ (*int*) - start
-
-    - default: `0`
-    - minimum: `0`
-
-: - __stop__ (*int*) - end
-
-    - default: `180`
-    - minimum: `1`
-
-: - __num__ (*int*) - num
-
-    - default: `5`
-    - minimum: `1`
-
-Results
-: - __volume__ - the changed data
-
-Implementation
-
-: - **Python script:** `PFITRE_TiledRemote.py`
-
-: - **JSON descriptor:** `PFITRE_TiledRemote.json`
+: - **Runs in:** `pfitre`
 
 :::
 :::{class} ReconstructToMoBAR
 __3.8 Reconstruction: ToMoBAR Compare and Run__
 
-All ToMoBAR methods and a choice of regularizers. The panel reconstructs one slice many ways to compare them; the chosen settings then run on the whole volume.
+All ToMoBAR methods and a choice of regularizers.
 :::{method} transform(self, inputs, **parameters)
 :::
 How to use
-: Set the axis, then compare methods, regularizers or strengths on one slice in the panel and click the best. "Prediction error" is measured on projections that were left out; judge small differences by eye.
+: Set the axis, then compare methods, regularizers or strengths on a few rows with the operator tester (5.3), then run the best on all.
 
 Inputs
 : - __volume__ (*TiltSeries*)
@@ -862,9 +815,7 @@ Implementation
 
 : - **JSON descriptor:** `ReconstructToMoBAR.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Find rotation axis, Compare all methods, Compare regularizers, Compare strengths, Compare iterations, Preview current settings
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} FuseTomography
@@ -962,9 +913,7 @@ Implementation
 
 : - **JSON descriptor:** `FuseTomography.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Check the match, Suggest settings, Compare influence, Preview current settings
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} FuseTomographyHAADF
@@ -1071,8 +1020,6 @@ Implementation
 
 : - **JSON descriptor:** `FuseTomographyHAADF.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Check the match, Suggest settings, Compare influence, Preview current settings
+: - **Runs in:** `tomobar`
 
 :::

@@ -1,16 +1,53 @@
-# Tomviz HXN functions
+# Tomviz HXN functions, for the public Tomviz
+
+This branch has only the operators that work in [Tomviz 3.1.1](https://github.com/OpenChemistry/tomviz/releases)
+as released, without patches or access to the beamline. Development happens on the branch
+`tomviz-workspace`, which also has interactive panels that need a Tomviz built from source.
 
 Tomviz operators for HXN tomography (XRF and ptychography): alignment, rotation
 axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
-[HANDOFF.md](HANDOFF.md) has the current state and next steps.
+
+## Quick start
+
+1. Get Tomviz 3.1.1 and this branch:
+
+       git clone -b public-tomviz https://github.com/aaron4444/Tomviz-HXN-Functions
+
+2. In that folder, with any Python 3:
+
+       python setup_operators.py
+
+3. Set `TOMVIZ_CUSTOM_TRANSFORMS_PATH` to the new folder `local-operators` and start Tomviz (step 4 under
+   Setup has the commands). The operators are under **Custom Transforms**.
+
+This gives you the operators of the first row, with nothing else to install. The others appear once their
+environment is installed (Setup). All were run in the released Tomviz 3.1.1 on Windows, on small
+simulated data. Linux and macOS were not tested with this branch.
+
+| Needs | Operators |
+|---|---|
+| Nothing | Normalize Projections, Normalize Frame Sums, Clean Tilt Series, Transpose, MLL Stage Scaling Fix, Pre-alignment, Apply Saved Transforms, GENFIRE Refinement, Find Rotation Center, Find Rotation Axis, Threshold Mask, Sinogram Metrics |
+| Nothing, but much faster with `tomobar` | Tilted SART/SIRT + TV, RESIRE, Fuse XRF, Phase and Probe, Fuse EDS with HAADF, Sparse Inpainting |
+| `tomobar` environment, NVIDIA GPU | Align Tomography Stack, Projection Matching, Probe Deconvolution, Self-absorption, ToMoBAR (3.3 and 3.8), 3D Fusion (3.9a, 3.9b), Separate Particles, Lattice Peaks, Bond Order q4/q6, Operator Tester, Tomography Assistant |
+| `pfitre` environment, NVIDIA GPU | PFITRE (3 operators; PFITRE code and weights), Diffusion Inpainting (weights included), BRISQUE Score |
+| `sam`, `nafnet` or `scunet` environment | SAM 3, NAFNet, SCUNet (each needs its code or weights) |
+
+Good to know in Tomviz 3.1.1:
+
+- When an operator that runs in an environment fails, Tomviz shows only that no output came back. The
+  reason is visible in the operator tester (5.3), or with `tomo.py run` (see "Assistant").
+- Scan IDs do not reach operators in environments. Images are then matched by tilt angle, so set the angles of
+  all inputs of 1.6, 1.7 and 1.8.
+
+## Contents
 
 | Path | What it is |
 |---|---|
-| `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), phase unwrapping, transpose |
+| `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), deconvolution, fusion, inpainting, transpose |
 | `alignment/` | Stage correction, projection alignment, rotation center and axis |
 | `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE |
 | `segmentation/` | Particle separation, lattice peaks and domains, SAM 3, threshold mask |
-| `other/` | BRISQUE and sinogram quality scores, data sources |
+| `other/` | BRISQUE and sinogram quality scores, operator tester, assistant |
 | `tomo_recon/` | Python modules the operators import |
 | `docs/` | Reference of all operators and their parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. `make_docs.py` writes it from the `.json` files |
 | `OPERATORS.md` | Notes on the tilted-axis operators |
@@ -19,7 +56,6 @@ axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
 | `test_operators.py` | Smoke test on synthetic data |
-| `tomviz_build/` | Windows build scripts and a source patch for Tomviz |
 | `.claude/skills/tomography/` | Tomography assistant for Claude Code (see "Assistant"). Its `tomo.py` inspects files and runs operators without the Tomviz window |
 
 ## Assistant
@@ -41,8 +77,8 @@ This project is not made or endorsed by Anthropic.
 
 ## Setup
 
-Needs [pixi](https://pixi.sh) 0.87 or newer (older versions can't read the lock
-files), an NVIDIA GPU, and Tomviz 3.1.1.
+For the operators that need an environment: [pixi](https://pixi.sh) 0.87 or newer (older versions can't
+read the lock files) and an NVIDIA GPU. Without them, see Quick start.
 
 **On a new machine**, `install.bat` (Windows) or `sh install.sh` (Linux) does steps 1 and 2:
 it installs the environments with the exact tested versions, gets the model code, sets up
@@ -97,8 +133,13 @@ By hand:
 
        TOMVIZ_CUSTOM_TRANSFORMS_PATH=$PWD/local-operators tomviz
 
-   Windows: use `tomviz_build\run.bat`. Tomviz 3.1.1 as released can't start these
-   environments on Windows; see [tomviz_build](tomviz_build/README.md).
+   Windows (PowerShell; adjust the path to where you unpacked Tomviz):
+
+       $env:TOMVIZ_CUSTOM_TRANSFORMS_PATH = "$PWD\local-operators"
+       & C:\Tomviz-3.1.1\tomviz.bat
+
+   On Windows, Tomviz 3.1.1 starts environments without their DLL folders, and Python crashes.
+   `setup_operators.py` prevents this with a small file, `tomviz_dll_path.pth`, in each environment.
 
 Tomviz sorts that menu by label, so each label starts with a number and a section, such as
 `2.3 Alignment: Pre-alignment`. To move an operator, change the number in the
@@ -106,10 +147,6 @@ Tomviz sorts that menu by label, so each label starts with a number and a sectio
 
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
 the copies in `local-operators/`.
-
-Tomviz does not look in subfolders. To load the originals at the beamline, whose
-environment paths they contain, list each folder in `TOMVIZ_CUSTOM_TRANSFORMS_PATH`
-(separated by `:` on Linux, `;` on Windows) instead of the top folder.
 
 ## Trying an operator and its parameters
 
@@ -140,7 +177,7 @@ above after editing an original.
   - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
     only if the axis is along y.
 - **A complete run from raw maps**, as used for the AuAg samples: Clean Tilt Series (1.2b), MLL
-  Stage Scaling Fix (2.2, Scan button), Pre-alignment (2.3),
+  Stage Scaling Fix (2.2), Pre-alignment (2.3),
   Refine by Projection Matching (2.9), then 3.1 with "Accelerated SIRT" and the
   `rotation_axis.json` and transforms that 2.9 saved.
 - **Which alignment to use.** On simulated data with the MLL stretch, 2.2 + 2.3 + 2.9 was wrong by
@@ -151,14 +188,14 @@ above after editing an original.
   - Find Rotation Center (2.6), a quick check. It does not measure the tilt of the axis.
   - GENFIRE (2.8), faster than 2.9 and a little less accurate.
 - **Separating touching particles** (4.4) works for dense lattices with a known or measurable
-  spacing. "Compare all methods" shows the outlines of each on a small block. On simulated
+  spacing. Compare the methods on a small part first. On simulated
   data (34 nm resolution, 50 nm lattice) the particle fit with lattice seeds scored 0.92
   (F1), with blob seeds 0.83, the watersheds 0.2 to 0.89 and thresholds at most 0.69. Blob seeds are for
   samples without a regular lattice.
   Trust positions and numbers; the outlines do not measure the size or shape of a particle.
 - **Lattice peaks and domains** (4.6) labels the peaks in k-space with hkl and domain, and gives a
   volume with only the lattice and a domain map. Its second output, `kspace`, can be shown like
-  any volume (axes in 1/um). In the panel: "Find peaks", then "Show each domain", then click a
+  any volume (axes in 1/um). Run it once, then enter the number of a
   domain to keep only that one. If the peaks fit no lattice, choose "Single peaks".
 - **Bond order q4/q6 and domains** (4.7) finds the particles as 4.4 does, or reads the table
   that 4.4 saved. It gives each particle q4 and q6, and sorts particles into crystals by the directions to their neighbors, after Logan, Michelson
@@ -177,19 +214,16 @@ above after editing an original.
 - **Accelerated SIRT** (in 3.1) fitted the AuAg maps better than SART with its defaults, and
   faster. "Relaxation", "TV iterations" and "TV step" have no effect on it. A TV weight of 0.0003
   suited strong maps and 0.003 weak ones; 0.01 was too much.
-- **Comparing reconstructions.** ToMoBAR Compare and Run (3.8) reconstructs one slice with
-  every method, regularizer or strength and shows them side by side. "Prediction error" is
-  measured on every ninth projection, which is left out for that purpose. Small differences
-  in it mean nothing: judge those by eye. Align first and set the axis. For phase with
+- **Comparing reconstructions.** ToMoBAR Compare and Run (3.8) has all methods and
+  regularizers. Try them on a few rows in the operator tester, which shows results side by side. Align first and set the axis. For phase with
   negative values untick "Keep values positive".
 - **Probe Deconvolution** (1.6) needs the maps and the ptychography probe. Enter the pixel
-  size of the ptychography image, because probe files do not contain it. Then press
-  "Suggest settings". The default strength of 1 blurred the lattice of the AuAg samples; 0.15 kept it. "Misfit" near 1 is right, above it is too smooth, below it fits noise.
+  size of the ptychography image, because probe files do not contain it.
+  Compare a few strengths. The default strength of 1 blurred the lattice of the AuAg samples; 0.15 kept it. "Misfit" near 1 is right, above it is too smooth, below it fits noise.
 - **Fusion** (1.7) needs the maps, the ptychography object and the probe, before alignment.
-  It includes Probe Deconvolution, so use one of them. "Check the match" first, then
-  "Suggest settings", which hides half of the X-ray counts, predicts them, and uses the
-  phase only for elements it helps. Keep an eye on "total": if it rises, material without a
-  map of its own is being put into that element.
+  It includes Probe Deconvolution, so use one of them. The log says what was
+  chosen for each element. Compare the sum of each map before and after: if it rises, material
+  without a map of its own is being put into that element.
 - **Fusion for electron microscopy** (1.8) takes EDS or EELS maps and HAADF images instead.
   The images may have finer pixels and more tilts than the maps; each map uses the image at
   its own tilt angle. The whole HAADF signal is used, not only its fine detail,
@@ -205,8 +239,7 @@ above after editing an original.
 - **Sparse inpainting** (1.9a) completes maps of which only some pixels were scanned. It
   learns small patterns from the data itself (BPFA dictionary learning, Zhou et al. 2012,
   used for electron microscopy by Stevens et al. 2014). Run 1.7 or 1.8 as above first and
-  the phase or HAADF guides it. "Try a sparse scan" hides pixels of a complete map to show how
-  sparse the next scan could be. Below about 10% weak elements are no better than a local
+  the phase or HAADF guides it. Below about 10% weak elements are no better than a local
   mean. The guide can harm an element that the phase does not show: compare without it.
   Mark pixels that were not scanned as NaN, or name an array that is 1 where the beam was.
   A scanned pixel without a count is not a gap.
@@ -249,9 +282,12 @@ above after editing an original.
   for more than one frame. The log lists those it ignored.
 - **Axis tilt:** Find Rotation Axis uses 0 when its rows cannot tell the tilt from 0, and says so.
 - **MLL Stage Scaling Fix** (2.2) matches projection sizes where the scan changes from the X to
-  the Z stage at +-45 degrees. Run it before alignment. Raw amplitude may give no match. Its Scan
-  button needs a Tomviz built with `tomviz_build/hxn-widgets.patch`. It replaces the former 2.1,
-  MLL Stage Scale and Angle Correction, which gave the same result.
+  the Z stage at +-45 degrees. Run it before alignment. Raw amplitude may give no match. Fit the two
+  values for your data with the `tomobar` environment:
+
+      cd envs/tomobar
+      pixi run python ../../.claude/skills/tomography/tomo.py stage maps.emd Au_L
+
 - **RESIRE** ([Pham et al., 2023](https://doi.org/10.1038/s41598-023-31124-7)) is written
   from the paper, not from the authors' MATLAB code. It uses the same projector and
   `rotation_axis.json` as Tilted TV instead of the paper's Fourier or sub-voxel projector.

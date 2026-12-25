@@ -483,17 +483,6 @@ def check_diffusion():
     assert (misled < 1.1 * error(rough)).all()
     assert _node('DiffusionFusion', {'volume': data}, mask_array='Scanned',
                  context=CanceledAfter(5)) is None, 'cancel'
-    full = {'volume': fusion_inputs()[2]['volume']}
-    module = load_script('DiffusionFusion')
-    spec = json.loads((OPERATORS / 'DiffusionFusion.json').read_text(encoding='utf-8'))
-    values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
-    values.update(samples=2, steps=8)
-    controls = {c['name']: c['default'] for c in spec['preview']['controls']}
-    for action in ('current', 'trial', 'percents'):
-        images = []
-        module.preview(action, full, values, controls,
-                       lambda im, label, **k: images.append(im), lambda: None)
-        assert images and all(np.isfinite(i).all() for i in images), action
 
 
 def lattice_volumes(size=88, a=8.0):
@@ -638,39 +627,21 @@ def check_bond_order():
         assert 'x, y and z' in str(exc)
 
 
-def check_previews():
-    """Every button of the panels must give images whose settings can be used."""
-    _, _, two = deconvolution_inputs()
-    _, em = em_inputs()
-    same = Dataset({'HAADF': em['volume'].scalars('Au') + em['volume'].scalars('Cu')}, 'HAADF')
-    same.tilt_angles, same.spacing = em['volume'].tilt_angles, em['volume'].spacing
-    full = fusion_inputs()[2]['volume']
-    for name, inputs, extra in (
-            ('ReconstructToMoBAR', {'volume': tilt_series()}, {}),
-            ('ProbeDeconvolution', two, dict(probe_pixel_size=5., iterations=5)),
-            ('FuseModalities', fusion_inputs()[2], {}),
-            ('FuseHAADF', dict(em, haadf=same), {}),
-            ('FuseTomographyHAADF', em, dict(iterations=30)),
-            ('SparseInpainting', {'volume': full}, dict(sweeps=8, patch_size=8)),
-            ('SeparateParticles', {'volume': lattice_volumes()[0]}, {}),
-            ('LatticePeaks', {'volume': lattice_volumes()[0]}, dict(radius=6.)),
-            ('BondOrder', {'volume': lattice_volumes()[0]}, {})):
-        spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
-        values = {p['name']: p.get('default') for p in spec['parameters']}
-        controls = {p['name']: p['default'] for p in spec['preview']['controls']}
-        module = load_script(name)
-        for action in (a['name'] for a in spec['preview']['actions']):
-            shown = []
-
-            def show(image, label, facts='', parameters=None, reference=False, progress=None):
-                assert image.ndim == 2 and np.isfinite(image).all(), label
-                assert set(parameters or {}) <= set(values), parameters
-                shown.append(label)
-            result = module.preview(action, inputs, {**values, **extra}, controls, show,
-                                    lambda: None)
-            assert shown and len(set(shown)) == len(shown), (action, shown)
-            assert result['message'] and set(result.get('parameters') or {}) <= set(values)
-            print('  %s, %s: %d images. %s' % (name, action, len(shown), result['message']))
+def check_public_tomviz():
+    """The generated operators must need nothing that Tomviz 3.1.1 does not have."""
+    import setup_operators
+    for path in OPERATORS.glob('*.json'):
+        spec = json.loads(path.read_text(encoding='utf-8'))
+        assert not {'widget', 'preview'} & set(spec), path.name
+        env = spec.get('tomviz_pipeline_env')
+        assert env is None or Path(env).is_dir(), path.name
+        if os.name == 'nt' and env:
+            assert (Path(env) / 'Lib/site-packages/tomviz_dll_path.pth').is_file(), env
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, setup_operators.__file__, '--no-envs', '--out', tmp],
+                       check=True, capture_output=True)
+        plain = [json.loads(p.read_text(encoding='utf-8')) for p in Path(tmp).glob('*.json')]
+        assert len(plain) == 17 and not any('tomviz_pipeline_env' in d for d in plain)
 
 
 def check_clean_and_matching():
@@ -901,7 +872,7 @@ def main():
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_segmentation, check_bond_order, check_tiff_inputs, check_previews, check_docs, check_assistant,
+                  check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

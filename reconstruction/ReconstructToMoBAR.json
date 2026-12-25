@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "name": "ReconstructToMoBAR",
   "label": "3.8 Reconstruction: ToMoBAR Compare and Run",
-  "description": "All ToMoBAR methods and a choice of regularizers. The panel reconstructs one slice many ways to compare them; the chosen settings then run on the whole volume.",
+  "description": "All ToMoBAR methods and a choice of regularizers.",
   "supportsCancel": true,
   "widget": "OperatorPreviewWidget",
   "inputs": [

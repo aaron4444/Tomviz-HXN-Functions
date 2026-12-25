@@ -71,7 +71,7 @@
   },
   "name": "SparseInpainting",
   "label": "1.9a Pre-processing: Sparse Inpainting (dictionary learning)",
-  "description": "Fills in maps of which only some pixels were scanned, and denoises them, by learning small patterns from the data itself (BPFA, as used for sub-sampled electron microscopy). Nothing is trained in advance. The panel also shows how sparse a scan could be.",
+  "description": "Fills in maps of which only some pixels were scanned, and denoises them, by learning small patterns from the data itself (BPFA, as used for sub-sampled electron microscopy). Nothing is trained in advance.",
   "parameters": [
     {
       "name": "selected_scalars",

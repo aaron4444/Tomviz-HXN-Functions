@@ -178,6 +178,11 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
         if algorithm == 'accelerated sirt':
             if use_gpu is False:
                 raise ValueError('Accelerated SIRT needs the GPU')
+            try:
+                import cupy  # noqa: F401
+            except ImportError:
+                raise ValueError('Accelerated SIRT needs an NVIDIA GPU and the "tomobar" environment '
+                                 '(README, Setup). Choose SART or SIRT.') from None
             M = _load(code_dir, 'projection_matching')
             measured = np.ones(stack.shape, bool) if mask is None else mask
             volume, p = M.reconstruct(

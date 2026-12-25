@@ -3,6 +3,7 @@
 python tomo.py operators [NAME]
 python tomo.py inspect FILE [--png OUT.png]
 python tomo.py run STEPS.json OUT_FOLDER [--save FILE.tvsm]
+python tomo.py stage FILE [ARRAY]
 python tomo.py compare A.emd B.emd
 python tomo.py resolution HALF_A.emd HALF_B.emd
 """
@@ -185,6 +186,23 @@ def run(steps_file, folder, save=None):
     return 0
 
 
+def stage(path, array=None):
+    """The two values that 2.2 MLL Stage Scaling Fix needs, fitted to this tilt series."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('MLLStageFix',
+                                                  REPO / 'alignment' / 'MLLStageFix.py')
+    data = load(path)
+    from tomviz_pipeline._compat import install_script_module_aliases
+    install_script_module_aliases()
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if array:
+        data.active_name = array
+    found = module.scan_stage_parameters(data)
+    print('array %s: angle_shift %.3f, scaling_Z %.4f (scaling_X 1)' % (
+        data.active_name, found['best_angle_shift'], found['best_scaling_Z']))
+
+
 def compare(a, b):
     a, b = load(a), load(b)
     for name in a.scalars_names:
@@ -239,6 +257,9 @@ def main():
     p.add_argument('steps')
     p.add_argument('folder')
     p.add_argument('--save')
+    p = sub.add_parser('stage')
+    p.add_argument('file')
+    p.add_argument('array', nargs='?')
     for name in ('compare', 'resolution'):
         p = sub.add_parser(name)
         p.add_argument('a')
@@ -250,6 +271,8 @@ def main():
         inspect(args.file, args.png)
     elif args.command == 'run':
         sys.exit(run(args.steps, args.folder, args.save))
+    elif args.command == 'stage':
+        stage(args.file, args.array)
     else:
         {'compare': compare, 'resolution': resolution}[args.command](args.a, args.b)
 

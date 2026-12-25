@@ -34,7 +34,12 @@ def environments():
     text = (ROOT / 'setup_operators.py').read_text(encoding='utf-8')
     tree = next(n for n in ast.parse(text).body if isinstance(n, ast.Assign)
                 and n.targets[0].id == 'OPERATORS')
-    return {name: env or 'the Python of Tomviz' for folder in ast.literal_eval(tree.value).values()
+    def text(env):
+        if env is None:
+            return "Tomviz's own Python, nothing to install"
+        return '`%s`' % env if env[-1] != '?' else (
+            "Tomviz's own Python, or `%s` (GPU, faster) if it is installed" % env[:-1])
+    return {name: text(env) for folder in ast.literal_eval(tree.value).values()
             for name, env in folder.items()}
 
 
@@ -113,10 +118,7 @@ def markdown(d):
     lines += ['Implementation', '', ': - **Python script:** `%s.py`' % d['file'], '',
               ': - **JSON descriptor:** `%s.json`' % d['file'], '']
     if d['env']:
-        lines += [': - **Environment:** %s' % d['env'], '']
-    if d.get('preview'):
-        lines += [': - **Panel:** %s' % ', '.join(a.get('label', a['name'])
-                                                  for a in d['preview']['actions']), '']
+        lines += [': - **Runs in:** %s' % d['env'], '']
     return '\n'.join(lines + [':::'])
 
 
@@ -169,10 +171,7 @@ def webpage(sections):
                 '<dt><b>%s</b></dt><dd>%s</dd>' % (n, rich(t)) for n, t in results(d)))
             facts = ['%s.py, %s.json' % (d['file'], d['file'])]
             if d['env']:
-                facts.append('environment: ' + d['env'])
-            if d.get('preview'):
-                facts.append('panel: ' + ', '.join(a.get('label', a['name'])
-                                                  for a in d['preview']['actions']))
+                facts.append('runs in: ' + d['env'].replace('`', ''))
             part.append('<h4>Implementation</h4><p>%s</p><code class="sig">%s</code></section>' % (
                 html.escape('; '.join(facts)), html.escape(d['signature'])))
             body.append(''.join(part))

@@ -40,7 +40,7 @@ Implementation
 
 : - **JSON descriptor:** `NormalizeProjections.json`
 
-: - **Environment:** the Python of Tomviz
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} NormalizeFrameSums
@@ -80,7 +80,7 @@ Implementation
 
 : - **JSON descriptor:** `NormalizeFrameSums.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} CleanTiltSeries
@@ -140,7 +140,7 @@ Implementation
 
 : - **JSON descriptor:** `CleanTiltSeries.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} SCUNetDenoise
@@ -217,7 +217,7 @@ Implementation
 
 : - **JSON descriptor:** `SCUNetDenoise.json`
 
-: - **Environment:** scunet
+: - **Runs in:** `scunet`
 
 :::
 :::{class} NAFNetRestore
@@ -294,7 +294,7 @@ Implementation
 
 : - **JSON descriptor:** `NAFNetRestore.json`
 
-: - **Environment:** nafnet
+: - **Runs in:** `nafnet`
 
 :::
 :::{class} transpose
@@ -323,7 +323,7 @@ Implementation
 
 : - **JSON descriptor:** `transpose.json`
 
-: - **Environment:** the Python of Tomviz
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::
 :::{class} ProbeDeconvolution
@@ -333,7 +333,7 @@ Sharpen and denoise X-ray maps with the probe measured by ptychography. Connect 
 :::{method} transform(self, inputs, selected_scalars=None, method=1, strength=1.0, iterations=40, upsampling=1, probe_pixel_size=0.0, kernel_size=0, center_probe=True, nonnegative=True, code_dir='')
 :::
 How to use
-: Connect the maps and the ptychography probe. Enter the pixel size of the ptychography image, press "Suggest settings" in the panel, and compare a few strengths by eye. A misfit near 1 is right; above it is too smooth, below it fits noise. Do not combine it with 1.7 or 1.9b.
+: Connect the maps and the ptychography probe. Enter the pixel size of the ptychography image, start with a strength of 0.15 to 1 and compare a few by eye. The log gives the misfit: near 1 is right, above it is too smooth, below it fits noise. Do not combine it with 1.7 or 1.9b.
 
 Inputs
 : - __volume__ (*TiltSeries*)
@@ -405,9 +405,7 @@ Implementation
 
 : - **JSON descriptor:** `ProbeDeconvolution.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Suggest settings, Compare strengths, Compare methods, Preview current settings
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} SelfAbsorption
@@ -464,7 +462,7 @@ Implementation
 
 : - **JSON descriptor:** `SelfAbsorption.json`
 
-: - **Environment:** tomobar
+: - **Runs in:** `tomobar`
 
 :::
 :::{class} FuseModalities
@@ -474,7 +472,7 @@ Deconvolves element maps with the measured probe and sharpens them with the ptyc
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
 How to use
-: Before alignment. In the panel press "Check the match", then "Suggest settings". Watch "total": if it rises, material without a map of its own is put into that element. Untick "Fuse the maps" to only add the phase, as 1.9a and 3.9a need it.
+: Before alignment. The log says how much of the phase the maps explain and what was chosen for each element. Compare the sum of each map before and after: if it rises, material without a map of its own is put into that element. The images are matched by tilt angle, so set the angles of the phase and the probe too. Untick "Fuse the maps" to only add the phase, as 1.9a and 3.9a need it.
 
 Inputs
 : - __volume__ (*TiltSeries*)
@@ -487,7 +485,7 @@ Parameters
 : - __selected_scalars__ (*select_scalars*) - Elements. Include every element that contributes to the phase. Arrays that are not emission lines are ignored.
 
 
-: - __element_settings__ (*string*) - Settings per element. Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. "Suggest settings" fills this in. Elements not listed use the two values below.
+: - __element_settings__ (*string*) - Settings per element. Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. Elements not listed use the two values below.
 
     - default: `""`
 
@@ -543,9 +541,7 @@ Implementation
 
 : - **JSON descriptor:** `FuseModalities.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Check the match, Suggest settings, Compare influence, Preview current settings
+: - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
 :::
 :::{class} FuseHAADF
@@ -566,7 +562,7 @@ Parameters
 : - __selected_scalars__ (*select_scalars*) - Elements. Include every element that contributes to the image.
 
 
-: - __element_settings__ (*string*) - Settings per element. Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. "Suggest settings" fills this in. Elements not listed use the two values below.
+: - __element_settings__ (*string*) - Settings per element. Name, influence of the phase and smoothing strength, such as: Ag_L 0.3 0.5; Au_L 0.1 0.1. Elements not listed use the two values below.
 
     - default: `""`
 
@@ -632,19 +628,17 @@ Implementation
 
 : - **JSON descriptor:** `FuseHAADF.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Check the match, Suggest settings, Compare influence, Preview current settings
+: - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
 :::
 :::{class} SparseInpainting
 __1.9a Pre-processing: Sparse Inpainting (dictionary learning)__
 
-Fills in maps of which only some pixels were scanned, and denoises them, by learning small patterns from the data itself (BPFA, as used for sub-sampled electron microscopy). Nothing is trained in advance. The panel also shows how sparse a scan could be.
+Fills in maps of which only some pixels were scanned, and denoises them, by learning small patterns from the data itself (BPFA, as used for sub-sampled electron microscopy). Nothing is trained in advance.
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
 How to use
-: Mark pixels that were not scanned as NaN, or name an array that is 1 where the beam was. "Try a sparse scan" hides pixels of a complete map to show how sparse a scan may be. Compare with and without the guide.
+: Mark pixels that were not scanned as NaN, or name an array that is 1 where the beam was. Compare with and without the guide.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -696,9 +690,7 @@ Implementation
 
 : - **JSON descriptor:** `SparseInpainting.json`
 
-: - **Environment:** tomobar
-
-: - **Panel:** Preview current settings, Try a sparse scan, How sparse can it be?
+: - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
 :::
 :::{class} DiffusionFusion
@@ -762,8 +754,6 @@ Implementation
 
 : - **JSON descriptor:** `DiffusionFusion.json`
 
-: - **Environment:** pfitre
-
-: - **Panel:** Preview current settings, Try a sparse scan, How sparse can it be?
+: - **Runs in:** `pfitre`
 
 :::
