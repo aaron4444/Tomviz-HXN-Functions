@@ -63,6 +63,7 @@ OPERATORS = {
         'sam3v0': 'sam',
         'SeparateParticles': 'tomobar',
         'LatticePeaks': 'tomobar',
+        'BondOrder': 'tomobar',
     },
     'other': {
         'SinogramMetrics': 'tomobar',

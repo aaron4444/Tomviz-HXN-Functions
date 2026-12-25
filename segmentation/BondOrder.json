@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 2,
+  "name": "BondOrder",
+  "label": "4.7 Segmentation: Bond Order q4/q6 and Domains",
+  "description": "Finds how regular the neighbors of each particle are (q4, q6), and which particles belong to the same crystal, from the directions to their neighbors. Method of Logan, Michelson et al., J. Chem. Phys. 2023. Finds the particles as 4.4 Separate Particles does; to use the ones found before, give the table that 4.4 saved.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    },
+    {
+      "name": "particles",
+      "type": "Table",
+      "persistent": true
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lattice",
+      "label": "Lattice of the particles",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Simple cubic": 0
+        },
+        {
+          "Face-centered cubic": 1
+        },
+        {
+          "Body-centered cubic": 2
+        },
+        {
+          "Cubic diamond": 3
+        }
+      ],
+      "description": "Used for the domains and the match. q4 and q6 do not depend on it, except through the longest bond."
+    },
+    {
+      "name": "longest",
+      "label": "Longest bond (0 = measure)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "description": "Particles closer than this are neighbors, in the unit of the voxels (nm). 0 takes the middle between the first and the second shell of the lattice.",
+      "precision": 2
+    },
+    {
+      "name": "tolerance",
+      "label": "Tolerance (degrees)",
+      "type": "double",
+      "default": 10.0,
+      "minimum": 1,
+      "maximum": 20,
+      "description": "How far a bond may point away from the direction of the lattice. Touching crystals turned by less than about twice this can come out as one.",
+      "precision": 1,
+      "step": 1
+    },
+    {
+      "name": "smallest",
+      "label": "Smallest domain (particles)",
+      "type": "int",
+      "default": 50,
+      "minimum": 5,
+      "maximum": 1000000
+    },
+    {
+      "name": "count",
+      "label": "Most domains",
+      "type": "int",
+      "default": 20,
+      "minimum": 1,
+      "maximum": 200
+    },
+    {
+      "name": "method",
+      "label": "How to find the particles",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Particle fit, lattice seeds": 0
+        },
+        {
+          "Particle fit, blob seeds": 1
+        },
+        {
+          "Watershed, curvature seeds": 2
+        },
+        {
+          "Watershed, blob seeds": 3
+        },
+        {
+          "Watershed, distance seeds": 4
+        },
+        {
+          "Local threshold only": 5
+        }
+      ],
+      "description": "Lattice seeds were best on blurred simulated maps (F1 0.92, blob seeds 0.83, thresholds at most 0.7). Blob seeds assume no regular order: use them for disordered samples."
+    },
+    {
+      "name": "spacing",
+      "label": "Particle spacing (0 = measure)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "description": "Distance between neighboring particles, in the unit of the voxels (nm).",
+      "precision": 2
+    },
+    {
+      "name": "spacing_min",
+      "label": "Smallest spacing to look for",
+      "type": "double",
+      "default": 40.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "spacing_max",
+      "label": "Largest spacing to look for",
+      "type": "double",
+      "default": 70.0,
+      "minimum": 0.001,
+      "maximum": 1000000.0,
+      "precision": 2
+    },
+    {
+      "name": "weakest",
+      "label": "Weakest particle (share of the median)",
+      "type": "double",
+      "default": 0.3,
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Only for the particle fits.",
+      "precision": 2,
+      "step": 0.05
+    },
+    {
+      "name": "positions_file",
+      "label": "Particles from a table (CSV, optional)",
+      "type": "file",
+      "default": "",
+      "description": "Columns x, y, z from the middle of the volume, as saved by 4.4. Then nothing is searched, and the settings for finding particles are not used."
+    },
+    {
+      "name": "table_file",
+      "label": "Save a table (CSV, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "Position, neighbors, q4, q6, symmetrized s4 and s6, match and domain of each particle."
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "order",
+        "label": "q4/q6 map",
+        "description": "All particles, and the bonds of the largest domains."
+      },
+      {
+        "name": "axes",
+        "label": "Crystal axes",
+        "description": "In which directions the axes of the crystals point."
+      },
+      {
+        "name": "slices",
+        "label": "Domains in a slice",
+        "description": "Domains, match, q4 and q6."
+      },
+      {
+        "name": "tolerances",
+        "label": "Compare tolerances",
+        "description": "Click the best one to use it."
+      }
+    ],
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice along the third axis (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ]
+  }
+}

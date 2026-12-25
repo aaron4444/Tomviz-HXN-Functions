@@ -565,6 +565,79 @@ def check_segmentation():
             assert set(np.unique(out['volume'].scalars('Domain'))) <= {0, 2}
 
 
+def check_bond_order():
+    """q4 and q6 must be those of the textbook, domains the crystals that were put in, and
+    disorder must have none."""
+    from scipy.spatial.transform import Rotation
+    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    import bond_order as B
+    grid = np.stack(np.meshgrid(*[np.arange(7)] * 3, indexing='ij'), -1).reshape(-1, 3)
+    faces = [(0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5)]
+    cells = {'simple cubic': ([(0, 0, 0)], 0.764, 0.354),
+             'face-centered cubic': (faces, 0.191, 0.575),
+             'body-centered cubic': ([(0, 0, 0), (.5, .5, .5)], 0.509, 0.629),
+             'cubic diamond': (faces + [tuple(q + .25 for q in f) for f in faces], 0.509, 0.629)}
+    turn = Rotation.from_euler('xyz', (17, 31, 52), degrees=True).as_matrix()
+    for lattice, (cell, q4, q6) in cells.items():
+        x = 50. * np.concatenate([grid + np.array(c) for c in cell]) @ turn.T
+        r = B.analyze(x, lattice)
+        full = r['neighbors'] == r['neighbors'].max()
+        assert np.allclose(r['q4'][full], q4, atol=1e-3), lattice
+        assert np.allclose(r['q6'][full], q6, atol=1e-3), lattice
+        assert np.allclose(np.abs(r['s4'][full]), q4, atol=1e-3), lattice
+        assert np.allclose(np.abs(r['s6'][full]), q6, atol=1e-3), lattice
+        assert (r['domain'] == 1).all() and r['match'].min() > 0.99, lattice
+        assert B.misorientation(turn, r['domains'][0]['turn']) < 0.1, lattice
+    m = B.axis_map(r['directions'], lattice)
+    i, j = np.unravel_index(m.argmax(), m.shape)
+    t, f = np.radians(2 * i), np.radians(2 * j - 180)
+    axis = np.array([np.sin(t) * np.cos(f), np.sin(t) * np.sin(f), np.cos(t)])
+    assert np.abs(axis @ turn).max() > np.cos(np.radians(3)), 'the map points elsewhere'
+    _, gold, grains = lattice_volumes()
+    for tolerance in (4, 8, 12, 16):
+        found = B.analyze(gold, tolerance=tolerance)['domain']
+        right = max((found == grains + 1).mean(), (found == 2 - grains).mean())
+        assert right > 0.98, (tolerance, right)
+    rng = np.random.default_rng(0)
+    r = B.analyze(1000 * rng.random((8000, 3)))
+    assert not r['domains'] and (r['match'] == 0).all(), 'domains in disorder'
+
+    maps, gold, grains = lattice_volumes()
+    numbered = run('SeparateParticles', maps)
+    script = load_script('BondOrder')
+    spec = json.loads((OPERATORS / 'BondOrder.json').read_text('utf-8'))
+    values = {p['name']: p['default'] for p in spec['parameters'] if 'default' in p}
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second = str(Path(tmp) / 'a.csv'), str(Path(tmp) / 'b.csv')
+        run('SeparateParticles', maps, table_file=first)
+        results = []
+        for data, extra in ((numbered, dict(table_file=second)), (maps, dict(positions_file=first))):
+            node = script.BondOrder()
+            node._execution_context = ExecutionContext()
+            out = node.transform({'volume': data}, **{**values, **extra})
+            assert set(out) == {'volume', 'particles'}
+            assert set(data.scalars_names) < set(out['volume'].scalars_names)
+            here = out['volume'].scalars('Crystal domain')[tuple(np.round(gold).astype(int).T)]
+            right = max((here == grains + 1).mean(), (here == 2 - grains).mean())
+            print('  domains right for %.3f of the particles' % right)
+            assert right > 0.95
+            results.append(here)
+        a, b = (np.genfromtxt(q, delimiter=',', names=True) for q in (first, second))
+        off = np.sqrt(sum((a[c] - b[c])**2 for c in 'xyz'))
+        print('  particles are those of 4.4: %d, at most %.3f nm away' % (len(a), off.max()))
+        assert (a['number'] == b['number']).all() and off.max() < 1e-3
+    node._execution_context = CanceledAfter(1)
+    assert node.transform({'volume': numbered}, **values) is None, 'cancel'
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong = Path(tmp) / 'wrong.csv'
+            wrong.write_text('a,b\n1,2\n3,4\n')
+            run('BondOrder', maps, positions_file=str(wrong))
+        raise AssertionError('a table without positions was accepted')
+    except ValueError as exc:
+        assert 'x, y and z' in str(exc)
+
+
 def check_previews():
     """Every button of the panels must give images whose settings can be used."""
     _, _, two = deconvolution_inputs()
@@ -580,7 +653,8 @@ def check_previews():
             ('FuseTomographyHAADF', em, dict(iterations=30)),
             ('SparseInpainting', {'volume': full}, dict(sweeps=8, patch_size=8)),
             ('SeparateParticles', {'volume': lattice_volumes()[0]}, {}),
-            ('LatticePeaks', {'volume': lattice_volumes()[0]}, dict(radius=6.))):
+            ('LatticePeaks', {'volume': lattice_volumes()[0]}, dict(radius=6.)),
+            ('BondOrder', {'volume': lattice_volumes()[0]}, {})):
         spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
         values = {p['name']: p.get('default') for p in spec['parameters']}
         controls = {p['name']: p['default'] for p in spec['preview']['controls']}
@@ -827,7 +901,7 @@ def main():
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_segmentation, check_tiff_inputs, check_previews, check_docs, check_assistant,
+                  check_segmentation, check_bond_order, check_tiff_inputs, check_previews, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

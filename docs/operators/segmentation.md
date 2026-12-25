@@ -1,6 +1,6 @@
 # Segmentation
 
-This category contains 5 operator(s).
+This category contains 6 operator(s).
 
 :::{class} mask_above_threshold
 __4.1 Segmentation: Mask Above Threshold__
@@ -311,5 +311,122 @@ Implementation
 : - **Environment:** tomobar
 
 : - **Panel:** Find peaks, Show each domain, Domain map
+
+:::
+:::{class} BondOrder
+__4.7 Segmentation: Bond Order q4/q6 and Domains__
+
+Finds how regular the neighbors of each particle are (q4, q6), and which particles belong to the same crystal, from the directions to their neighbors. Method of Logan, Michelson et al., J. Chem. Phys. 2023. Finds the particles as 4.4 Separate Particles does; to use the ones found before, give the table that 4.4 saved.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Press "Compare tolerances" and click the best one, then "q4/q6 map": the bonds of a crystal gather at the cross. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __lattice__ (*enumeration*) - Lattice of the particles. Used for the domains and the match. q4 and q6 do not depend on it, except through the longest bond.
+
+    - default: `0`
+    - options:
+      - `0` - Simple cubic
+      - `1` - Face-centered cubic
+      - `2` - Body-centered cubic
+      - `3` - Cubic diamond
+
+: - __longest__ (*double*) - Longest bond (0 = measure). Particles closer than this are neighbors, in the unit of the voxels (nm). 0 takes the middle between the first and the second shell of the lattice.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __tolerance__ (*double*) - Tolerance (degrees). How far a bond may point away from the direction of the lattice. Touching crystals turned by less than about twice this can come out as one.
+
+    - default: `10.0`
+    - minimum: `1`
+    - maximum: `20`
+    - step: `1`
+    - precision: 1 decimal places
+
+: - __smallest__ (*int*) - Smallest domain (particles)
+
+    - default: `50`
+    - minimum: `5`
+    - maximum: `1000000`
+
+: - __count__ (*int*) - Most domains. Stops after this many
+
+    - default: `20`
+    - minimum: `1`
+    - maximum: `200`
+
+: - __method__ (*enumeration*) - How to find the particles. Lattice seeds were best on blurred simulated maps (F1 0.92, blob seeds 0.83, thresholds at most 0.7). Blob seeds assume no regular order: use them for disordered samples.
+
+    - default: `0`
+    - options:
+      - `0` - Particle fit, lattice seeds
+      - `1` - Particle fit, blob seeds
+      - `2` - Watershed, curvature seeds
+      - `3` - Watershed, blob seeds
+      - `4` - Watershed, distance seeds
+      - `5` - Local threshold only
+
+: - __spacing__ (*double*) - Particle spacing (0 = measure). Distance between neighboring particles, in the unit of the voxels (nm).
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __spacing_min__ (*double*) - Smallest spacing to look for. In the unit of the voxels (nm). Range in which the spacing is measured
+
+    - default: `40.0`
+    - minimum: `0.001`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __spacing_max__ (*double*) - Largest spacing to look for. In the unit of the voxels (nm)
+
+    - default: `70.0`
+    - minimum: `0.001`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __weakest__ (*double*) - Weakest particle (share of the median). Only for the particle fits.
+
+    - default: `0.3`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __positions_file__ (*file*) - Particles from a table (CSV, optional). Columns x, y, z from the middle of the volume, as saved by 4.4. Then nothing is searched, and the settings for finding particles are not used.
+
+    - default: `""`
+
+: - __table_file__ (*save_file*) - Save a table (CSV, optional). Position, neighbors, q4, q6, symmetrized s4 and s6, match and domain of each particle.
+
+    - default: `""`
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - the input arrays, and for each particle its domain (0 is none), match to the lattice (1 is perfect), q4 and q6
+
+: - __particles__ - table with position, number of neighbors, q4, q6, symmetrized s4 and s6, match and domain of each particle; also as an optional CSV
+
+Implementation
+
+: - **Python script:** `BondOrder.py`
+
+: - **JSON descriptor:** `BondOrder.json`
+
+: - **Environment:** tomobar
+
+: - **Panel:** q4/q6 map, Crystal axes, Domains in a slice, Compare tolerances
 
 :::

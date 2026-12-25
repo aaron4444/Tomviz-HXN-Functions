@@ -30,6 +30,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | ReconstructRESIRE | tilted-axis RESIRE gradient descent (Pham et al., Sci. Rep. 13, 5624, 2023) |
 | SeparateParticles | numbers every particle of a dense lattice: joint fit of all particles, or watersheds from several kinds of seeds; panel compares them (needs `tomviz_build/operator-preview-widget.patch`) |
 | LatticePeaks | finds lattice peaks in k-space, sorts them into domains with hkl, filters each back to real space (outputs: volume, k-space); panel to pick a domain |
+| BondOrder | local bond order q4 and q6 of each particle, and crystal domains from symmetry-specific bond order (Logan, Michelson et al., J. Chem. Phys. 2023, arXiv:2309.15939); simple, face- and body-centered cubic, diamond; finds particles like SeparateParticles or reads its table (outputs: volume, table) |
 | OpenAssistant | opens Claude Code in this repository with a copy of the data and a question (pass-through) |
 | OpenOperatorTester | opens `operator_tester.py` with a copy of the data (pass-through) |
 | ReconstructPFITRE | tilted-axis ADMM with the PFITRE CNN (github.com/chonghangzhao/PFITRE); needs its weights, torch, torchvision |

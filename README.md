@@ -160,6 +160,12 @@ above after editing an original.
   volume with only the lattice and a domain map. Its second output, `kspace`, can be shown like
   any volume (axes in 1/um). In the panel: "Find peaks", then "Show each domain", then click a
   domain to keep only that one. If the peaks fit no lattice, choose "Single peaks".
+- **Bond order q4/q6 and domains** (4.7) finds the particles as 4.4 does, or reads the table
+  that 4.4 saved. It gives each particle q4 and q6, and sorts particles into crystals by the directions to their neighbors, after Logan, Michelson
+  et al. (J. Chem. Phys. 2023, [arXiv:2309.15939](https://arxiv.org/abs/2309.15939)). Written from
+  the paper, not from the authors' program. A perfect simple cubic lattice has q4 0.76 and q6 0.35;
+  disorder is not 0, so use the domains and "match" to decide what is a crystal. Touching crystals
+  turned by less than about twice the tolerance can come out as one: compare with 4.6.
 - **Projection matching** (2.9) reports a misfit before and after; it should fall clearly. It
   corrects positions, not wrong sizes, so do the stage fix first. Start from the center of mass
   only if the whole sample is in the image at every tilt.

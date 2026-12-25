@@ -50,7 +50,8 @@ folder. Inspect before asking questions, then propose the steps in a few lines a
    axis files from step 3 so that unmeasured pixels are ignored. TV weight 0.0003 for strong maps,
    0.003 for weak ones, 0 for phase. 3.2 RESIRE is equal; 3.8 compares methods on one slice.
 5. **Correct** soft lines (Ag_L, Au_M) for absorption (1.6b) before comparing amounts.
-6. **Segment**: 4.4 particles, 4.6 lattice peaks and domains.
+6. **Segment**: 4.4 particles, 4.6 lattice peaks and domains, 4.7 bond order q4/q6 and domains from the
+   same particles as 4.4 (check one against the other).
 7. **Write down** what was used: parameters, removed tilts, misfit, resolution, and a pipeline.
 
 README.md ("Using them") has the details per operator. Read the part for the operator you use.
