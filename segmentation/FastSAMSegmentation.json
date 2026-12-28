@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "name": "FastSAMSegmentation",
+  "label": "4.8 Segmentation: FastSAM, three directions",
+  "description": "Outlines the objects in the active array on every slice along all three axes with FastSAM, keeps what at least two directions agree on, and gives each object its own number. For separate objects at least 8 voxels wide. No training and no text prompt.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "object_size",
+      "label": "Object size (nm)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "precision": 2,
+      "description": "About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered."
+    },
+    {
+      "name": "largest_size",
+      "label": "Largest object (nm, 0 = no limit)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "precision": 2,
+      "description": "Wider outlines are ignored, such as the whole sample."
+    },
+    {
+      "name": "views",
+      "label": "Directions that must agree",
+      "type": "enumeration",
+      "default": 2,
+      "options": [
+        {
+          "1 of 3": 1
+        },
+        {
+          "2 of 3": 2
+        },
+        {
+          "3 of 3": 3
+        }
+      ],
+      "description": "Fewer finds more, but also more that is not there."
+    },
+    {
+      "name": "model",
+      "label": "Model",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Large": 0
+        },
+        {
+          "Small, faster": 1
+        }
+      ],
+      "description": "The large one was better on simulated particles and wires."
+    },
+    {
+      "name": "confidence",
+      "label": "Confidence",
+      "type": "double",
+      "default": 0.2,
+      "minimum": 0.01,
+      "maximum": 1,
+      "precision": 2,
+      "description": "Lower finds more objects, and more wrong ones.",
+      "step": 0.05
+    },
+    {
+      "name": "contrast",
+      "label": "Smallest contrast",
+      "type": "double",
+      "default": 0.12,
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 2,
+      "description": "An object must be brighter than its surroundings by this share of the full brightness. Removes outlines of noise and background.",
+      "step": 0.02
+    },
+    {
+      "name": "smoothing",
+      "label": "Smoothing (share of the object size)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 2,
+      "description": "Smooths the volume in 3D first. Try 0.1 to 0.2 for noisy data.",
+      "step": 0.05
+    },
+    {
+      "name": "split",
+      "label": "Split touching objects",
+      "type": "bool",
+      "default": true,
+      "description": "Divides connected objects at the object size. Turn off for wires and networks."
+    },
+    {
+      "name": "smallest",
+      "label": "Smallest object (share of the usual volume)",
+      "type": "double",
+      "default": 0.15,
+      "minimum": 0,
+      "maximum": 10,
+      "precision": 2,
+      "description": "Smaller specks are removed. 1 is a sphere of the object size.",
+      "step": 0.05
+    },
+    {
+      "name": "dark_objects",
+      "label": "Objects are darker than their surroundings",
+      "type": "bool",
+      "default": false,
+      "description": "For pores, or phase with the opposite sign."
+    },
+    {
+      "name": "fastsam_weights",
+      "label": "Folder with FastSAM-x.pt and FastSAM-s.pt",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "current",
+        "label": "Preview current settings",
+        "description": "One slice, one direction."
+      },
+      {
+        "name": "confidences",
+        "label": "Compare confidences",
+        "description": "Click the best one to use it."
+      },
+      {
+        "name": "sizes",
+        "label": "Compare object sizes",
+        "description": "Half to twice the object size."
+      },
+      {
+        "name": "models",
+        "label": "Compare models",
+        "description": "Large and small."
+      }
+    ],
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice along the third axis (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ]
+  }
+}

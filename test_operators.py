@@ -2,8 +2,10 @@
 
 Run setup_operators.py first, then use the ToMoBAR env's Python, from envs/tomobar:
     pixi run python ../../test_operators.py
-The diffusion operator runs in the PFITRE env, and is tested from envs/pfitre:
+The diffusion operators run in the PFITRE env, and are tested from envs/pfitre:
     pixi run python ../../test_operators.py diffusion
+and FastSAM and the random forest from envs/segment:
+    pixi run python ../../test_operators.py segment
 It shows that each operator loads and runs with default parameters and returns
 finite data. It does not judge alignment or reconstruction quality.
 """
@@ -585,6 +587,183 @@ def check_diffusion():
                  context=CanceledAfter(5)) is None, 'cancel'
 
 
+def check_dolce():
+    """With 60 to 120 degrees DOLCE must beat every strength of TV on solid shapes, with the
+    axis tilted and off center, and keep the amounts. Needs the DOLCE code and weights and the
+    PFITRE environment: pixi run python ../../test_operators.py dolce"""
+    import cupy
+    from gpu_projector import GpuTiltedAxisProjector
+    from projection_matching import reconstruct
+    from dolce import tilt_range
+    assert tilt_range(np.arange(-60, 61)) == (120, 120)
+    assert tilt_range([170, 175, 0, 10, 80]) == (170, 90)
+    n, rows = 200, 12
+    y, x = np.mgrid[:n, :n] - (n - 1) / 2
+    for seed, first, last in ((2, -60, 60), (3, -30, 60)):
+        rng, truth = np.random.default_rng(seed), np.zeros((n, n))
+        for _ in range(22):
+            (cy, cx), size, t = rng.uniform(-55, 55, 2), rng.uniform(4, 25, 2), rng.uniform(0, np.pi)
+            u, v = (x - cx) * np.cos(t) + (y - cy) * np.sin(t), (y - cy) * np.cos(t) - (x - cx) * np.sin(t)
+            truth[(abs(u) < size[0]) & (abs(v) < size[1])] = rng.uniform(0.2, 1)
+        truth = np.repeat(truth[None], rows, 0).astype(np.float32) * 7
+        angles = np.arange(first, last + 1.)
+        axis = dict(rotation_center=103.3, axis_tilt_deg=1.0, axis_reference_row=2.0)
+        p = GpuTiltedAxisProjector((rows, n), angles, **axis).forward(cupy.asarray(truth)).get()
+        p = rng.poisson(p * 400 / p.max()).astype(np.float32) * p.max() / 400
+        inner = slice(3, 9)
+        error = lambda v: np.linalg.norm(v[inner] - truth[inner]) / np.linalg.norm(truth[inner])
+        tv = [error(reconstruct(p, angles, np.ones(p.shape, bool), 60, tv=q, **axis)[0])
+              for q in (0.001, 0.003, 0.006)]
+        found = {}
+        for along in (0, 1):
+            data = Dataset({'Cu': np.asfortranarray(p.transpose((2, 1, 0) if along == 0 else (1, 2, 0)))}, 'Cu')
+            data.tilt_angles, data.tilt_axis, data.spacing = angles, 2, (10., 10., 1.)
+            values = dict(rotation_axis=along, manual_axis=True, **axis)
+            out = _node('ReconstructDOLCE', {'volume': data}, **values)
+            v = out.scalars('Cu')
+            found[along] = v.transpose(1, 2, 0) if along == 0 else v
+            assert out.scalars_names == ['Cu'] and tuple(out.spacing) == (10., 10., 10.)
+            assert out.tilt_angles is None
+        assert np.allclose(found[0], found[1], atol=1e-3 * found[1].max())
+        result = found[1]
+        print('  %d to %d degrees: error TV %s, DOLCE %.3f, amount %.3f' % (
+            first, last, np.round(tv, 3), error(result), result[inner].sum() / truth[inner].sum()))
+        assert error(result) < 0.95 * min(tv)
+        assert abs(result[inner].sum() / truth[inner].sum() - 1) < 0.05
+    part = _node('ReconstructDOLCE', {'volume': data}, samples=3, steps=20, first_slice=4,
+                 last_slice=7, **values)
+    v, spread = part.scalars('Cu'), part.scalars('Cu_uncertainty')
+    assert v.shape == (4, n, n) == spread.shape
+    off, sure = abs(v - truth[4:8]), spread < np.percentile(spread, 80)
+    print('  part of the slices: error %.3f, off by %.2f where sure, %.2f elsewhere' % (
+        np.linalg.norm(v - truth[4:8]) / np.linalg.norm(truth[4:8]), off[sure].mean(), off[~sure].mean()))
+    assert np.linalg.norm(v - truth[4:8]) < 0.95 * min(tv) * np.linalg.norm(truth[4:8])
+    assert off[sure].mean() < 0.5 * off[~sure].mean(), 'the uncertainty says nothing'
+    assert _node('ReconstructDOLCE', {'volume': data}, context=CanceledAfter(200), **values) is None
+    for wrong, text in ((dict(dolce_weights=''), 'weights'), (dict(dolce_dir='nowhere'), 'folder'),
+                        (dict(last_slice=99), 'slice'), (dict(manual_axis=False, axis_file='nowhere.json'), 'File not found')):
+        try:
+            _node('ReconstructDOLCE', {'volume': data}, **{**values, **wrong})
+            raise AssertionError('accepted %s' % wrong)
+        except ValueError as exc:
+            assert text in str(exc), exc
+
+
+def check_fast_segmentation():
+    """FastSAM and the random forest must find separate, touching and tiny objects, sized in nm.
+    Needs the segment environment: pixi run python ../../test_operators.py segment"""
+    from scipy.ndimage import center_of_mass, gaussian_filter
+    from scipy.spatial import cKDTree
+
+    def scene(centers, radius, n, noise, seed=0):
+        rng = np.random.default_rng(seed)
+        d, i = cKDTree(centers).query(np.stack(np.mgrid[:n, :n, :n], -1).reshape(-1, 3))
+        truth = np.where(d < radius, i + 1, 0).reshape(n, n, n)
+        v = gaussian_filter(np.r_[0, rng.uniform(.6, 1, len(centers))][truth], 1.0)
+        speckle = gaussian_filter(rng.normal(size=v.shape), .7)
+        v = 50 + 200 * (v + noise * speckle / speckle.std())
+        data = Dataset({'Au_L': np.asfortranarray(v.astype(np.float32))}, 'Au_L')
+        data.spacing = (10., 10., 10.)
+        return truth, data
+
+    def found(out, centers, reach):
+        labels = out.scalars('Object number').astype(int)
+        places = np.array(center_of_mass(labels > 0, labels, np.arange(1, labels.max() + 1)))
+        d, i = cKDTree(places).query(centers, distance_upper_bound=reach)
+        hits = len(set(i[np.isfinite(d)]))
+        return 2 * hits / (len(centers) + len(places))
+
+    # As Tomviz starts it: without the folders of the environment on the path.
+    bare = {**os.environ, 'PATH': os.pathsep.join(
+        p for p in os.environ['PATH'].split(os.pathsep) if '.pixi' not in p.lower())}
+    code = 'import sys; sys.path.insert(0, sys.argv[1]); import fast_segmentation as G, torch; ' \
+           'print(G.gauss(torch.rand(20, 20, 20, device=G.DEVICE), 2.).shape)'
+    subprocess.run([sys.executable, '-c', code, str(OPERATORS.parent / 'tomo_recon')], env=bare, check=True)
+
+    rng, large = np.random.default_rng(1), []
+    while len(large) < 60:                             # spheres of 140 nm, many touching
+        c = rng.uniform(8, 88, 3)
+        if all(np.linalg.norm(c - q) > 13 for q in large):
+            large.append(c)
+    large = np.array(large)
+    small = np.stack(np.mgrid[:12, :12, :12], -1).reshape(-1, 3) * 5. + 10   # 40 nm, 50 nm apart
+    overlap = lambda a, b: 2 * (a & b).sum() / (a.sum() + b.sum())
+    truth, data = scene(large, 7, 96, .15)
+    cubes, fine = scene(small, 2, 76, .04)
+    forest, sam = 'RandomForestSegmentation', 'FastSAMSegmentation'
+
+    for model in (0, 1):
+        out = _node(sam, {'volume': data}, object_size=140., model=model)
+        score, share = found(out, large, 4), overlap(out.scalars('FastSAM views') >= 2, truth > 0)
+        print('  FastSAM model %d: objects %.2f, volume %.2f' % (model, score, share))
+        assert score > 0.85 and share > 0.8
+    # FastSAM's result starts the forest, which is saved and used again.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = str(Path(tmp) / 'trained')
+        first = _node(forest, {'volume': out_with(out, 'Au_L')}, object_size=140., start=3,
+                      labels_array='Object number', labels_are_objects=True, save_forest=path)
+        again = _node(forest, {'volume': data}, object_size=140., start=4, forest_file=path + '.npz')
+        assert np.array_equal(first.scalars('Certainty'), again.scalars('Certainty'))
+        print('  forest from FastSAM: objects %.2f' % found(first, large, 4))
+        assert found(first, large, 4) > 0.85
+    dark = Dataset({'Au_L': np.asfortranarray(-data.active_scalars)}, 'Au_L')
+    dark.spacing = data.spacing
+    for name, source, values in (('local', data, {}), ('one', data, dict(start=1)),
+                                 ('level', data, dict(start=2, level=130.)),
+                                 ('dark', dark, dict(dark_objects=True)),
+                                 ('dark level', dark, dict(dark_objects=True, start=2, level=-130.))):
+        out = _node(forest, {'volume': source}, object_size=140., **values)
+        score, share = found(out, large, 4), overlap(out.scalars('Class') == 2, truth > 0)
+        print('  forest, %s: objects %.2f, volume %.2f' % (name, score, share))
+        assert score > 0.9 and share > 0.88, name
+        assert out.scalars_names[-1] == 'Au_L' and tuple(out.spacing) == (10., 10., 10.)
+    out = _node(forest, {'volume': fine}, object_size=40.)
+    print('  forest, lattice of 40 nm particles: %.2f' % found(out, small, 2))
+    assert found(out, small, 2) > 0.95
+    # Painted labels with three classes: background, dim and bright.
+    three = np.zeros((64, 64, 64), np.float32)
+    three[8:28, 8:56, 8:56], three[36:56, 8:56, 8:56] = 1, 2
+    noisy = three + 0.2 * np.random.default_rng(0).normal(size=three.shape).astype(np.float32)
+    paint = np.zeros_like(three)
+    paint[:, 30, 28:34] = three[:, 30, 28:34] + 1          # strokes that cross the borders
+    paint[18, :, 28:34], paint[46, :, 28:34] = three[18, :, 28:34] + 1, three[46, :, 28:34] + 1
+    data3 = Dataset({'Cu': np.asfortranarray(noisy), 'paint': np.asfortranarray(paint)}, 'Cu')
+    data3.spacing = (10., 10., 10.)
+    out = _node(forest, {'volume': data3}, object_size=100., start=3, labels_array='paint', split=False)
+    right = (out.scalars('Class') == three + 1).mean()
+    print('  forest, three painted classes: %.3f right, %d object' % (right, out.scalars('Object number').max()))
+    assert right > 0.95 and out.scalars('Object number').max() == 1
+
+    for name in (sam, forest):
+        for values, word in ((dict(), 'object size'), (dict(object_size=1.), 'voxels wide'),
+                             (dict(object_size=1e5), 'larger')):
+            try:
+                _node(name, {'volume': data}, **values)
+                raise AssertionError('accepted %s' % values)
+            except ValueError as e:
+                assert word in str(e), e
+        assert _node(name, {'volume': data}, object_size=140., context=CanceledAfter(3)) is None
+        spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
+        values = {**{p['name']: p.get('default') for p in spec['parameters']}, 'object_size': 140.}
+        spec = json.loads((OPERATORS.parent / 'segmentation' / (name + '.json')).read_text(encoding='utf-8'))  # with its panel
+        controls = {p['name']: p['default'] for p in spec['preview']['controls']}
+        for action in (a['name'] for a in spec['preview']['actions']):
+            shown = []
+
+            def show(image, label, facts='', parameters=None, reference=False, progress=None):
+                assert image.ndim == 2 and np.isfinite(image).all(), label
+                assert set(parameters or {}) <= set(values), parameters
+                shown.append(label)
+            result = load_script(name).preview(action, {'volume': data}, values, controls, show, lambda: None)
+            assert len(shown) > 1 and len(set(shown)) == len(shown) and result['message'], shown
+            print('  %s, %s: %d images' % (name, action, len(shown)))
+
+
+def out_with(data, active):
+    data.active_name = active
+    return data
+
+
 def lattice_volumes(size=88, a=8.0):
     """Two crystals of particles: volume, true positions, and the crystal of each."""
     from scipy.ndimage import gaussian_filter
@@ -1110,8 +1289,9 @@ def main():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['diffusion']:
+    special = {'diffusion': check_diffusion, 'dolce': check_dolce, 'segment': check_fast_segmentation}
+    if len(sys.argv) == 2 and sys.argv[1] in special:
         sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
-        check_diffusion()
-        sys.exit(print('PASS check_diffusion'))
+        special[sys.argv[1]]()
+        sys.exit(print('PASS', sys.argv[1]))
     sys.exit(main())

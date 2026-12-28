@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 2,
+  "name": "RandomForestSegmentation",
+  "label": "4.9 Segmentation: Random Forest, 3D",
+  "description": "Segments the active array with a random forest that looks at brightness, edges and curvature in 3D around each voxel, at scales that follow the object size. It is trained in seconds from a local threshold, your own level, labels in another array, or taken from a file. Good for lattices, wires and other dense or small structures.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "object_size",
+      "label": "Object size (nm)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "precision": 2,
+      "description": "About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered."
+    },
+    {
+      "name": "start",
+      "label": "Train from",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Local threshold (Otsu in small cubes)": 0
+        },
+        {
+          "One threshold for the volume (Otsu)": 1
+        },
+        {
+          "My own level": 2
+        },
+        {
+          "Labels in another array": 3
+        },
+        {
+          "Saved forest (no training)": 4
+        }
+      ],
+      "description": "The local threshold follows brightness that changes over the sample."
+    },
+    {
+      "name": "factor",
+      "label": "Threshold factor",
+      "type": "double",
+      "default": 1.0,
+      "minimum": 0.05,
+      "maximum": 10,
+      "precision": 2,
+      "description": "For the two Otsu thresholds: below 1 takes in more, above 1 less.",
+      "step": 0.1
+    },
+    {
+      "name": "level",
+      "label": "My own level",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -1000000000.0,
+      "maximum": 1000000000.0,
+      "precision": 6,
+      "description": "Brightness in the unit of the data. Look it up in the histogram."
+    },
+    {
+      "name": "labels_array",
+      "label": "Array with the labels",
+      "type": "string",
+      "default": "",
+      "description": "Name of an array of this data, for example painted labels: 0 = not labeled, 1 = background, 2 and up = classes."
+    },
+    {
+      "name": "labels_are_objects",
+      "label": "The labels are object numbers",
+      "type": "bool",
+      "default": false,
+      "description": "Tick for the result of 4.2, 4.4 or 4.8: every number is then the same class, and 0 is background."
+    },
+    {
+      "name": "object_class",
+      "label": "Class to number (0 = the highest)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "description": "With more than two classes: the one whose objects are counted."
+    },
+    {
+      "name": "certainty",
+      "label": "Certainty",
+      "type": "double",
+      "default": 0.5,
+      "minimum": 0.05,
+      "maximum": 0.99,
+      "precision": 2,
+      "description": "Share of the trees that must agree. Higher gives smaller, safer objects.",
+      "step": 0.05
+    },
+    {
+      "name": "split",
+      "label": "Split touching objects",
+      "type": "bool",
+      "default": true,
+      "description": "Divides connected objects at the object size. Turn off for wires and networks."
+    },
+    {
+      "name": "smallest",
+      "label": "Smallest object (share of the usual volume)",
+      "type": "double",
+      "default": 0.15,
+      "minimum": 0,
+      "maximum": 10,
+      "precision": 2,
+      "description": "Smaller specks are removed. 1 is a sphere of the object size.",
+      "step": 0.05
+    },
+    {
+      "name": "dark_objects",
+      "label": "Objects are darker than their surroundings",
+      "type": "bool",
+      "default": false,
+      "description": "For pores, or phase with the opposite sign."
+    },
+    {
+      "name": "trees",
+      "label": "Trees",
+      "type": "int",
+      "default": 60,
+      "minimum": 5,
+      "maximum": 500,
+      "description": "More are slower and slightly steadier."
+    },
+    {
+      "name": "save_forest",
+      "label": "Save the forest (.npz, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "To use the same forest on other samples."
+    },
+    {
+      "name": "forest_file",
+      "label": "Saved forest (.npz)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "current",
+        "label": "Train and preview",
+        "description": "Start, certainty and objects on one slice."
+      },
+      {
+        "name": "factors",
+        "label": "Compare thresholds",
+        "description": "Click the best one to use it."
+      },
+      {
+        "name": "levels",
+        "label": "Compare levels",
+        "description": "One brightness for the whole volume. Click the best one."
+      }
+    ],
+    "controls": [
+      {
+        "name": "slice",
+        "label": "Slice along the third axis (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Reconstruction
 
-This category contains 9 operator(s).
+This category contains 10 operator(s).
 
 :::{class} ReconstructTiltedTV
 __3.1 Reconstruction: SART/SIRT + TV, tilted axis__
@@ -575,6 +575,160 @@ Implementation
 : - **Python script:** `ReconstructPFITRE.py`
 
 : - **JSON descriptor:** `ReconstructPFITRE.json`
+
+: - **Runs in:** `pfitre`
+
+:::
+:::{class} ReconstructDOLCE
+__3.4b Reconstruction: DOLCE (diffusion), limited tilt range__
+
+For tilt series with a large missing range (about 60 to 120 degrees measured): a diffusion model trained on CT slices (Liu et al., ICCV 2023) fills in what the angles do not show, while the volume keeps fitting the measured projections. Aligned tilt series in, Volume out. What it adds is an educated guess: compare with 3.1.
+:::{method} transform(self, inputs, code_dir='', **parameters)
+:::
+How to use
+: Only for a large missing range: 60 to 120 degrees measured. It gives better outlines and large shapes than 3.1, not better fine detail: a lattice of small particles stays smeared. Try a few slices first (about 2 to 7 s per slice and volume), and always compare with 3.1. The uncertainty shows only how much the network varies: it can be sure and wrong. Needs the DOLCE code and weights (README, Setup).
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays to reconstruct. Each one is reconstructed on its own with the same settings, so the time grows with their number.
+
+
+: - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
+
+    - default: `1`
+    - options:
+      - `0` - Array Y (vertical axis, TIFF-loaded stack)
+      - `1` - Array X (tomviz convention)
+
+: - __samples__ (*int*) - Volumes to average. Each starts from other noise. With 2 or more, their spread is saved as an uncertainty: where it is large, the network is guessing. The time grows in proportion.
+
+    - default: `1`
+    - minimum: `1`
+    - maximum: `64`
+
+: - __first_slice__ (*int*) - First slice. Along the rotation axis. Try a few slices before a whole volume.
+
+    - default: `0`
+    - minimum: `0`
+    - maximum: `100000`
+
+: - __last_slice__ (*int*) - Last slice (-1 = last)
+
+    - default: `-1`
+    - minimum: `-1`
+    - maximum: `100000`
+
+: - __tv__ (*double*) - TV of the first reconstruction. The network starts from a reconstruction with total variation. It should look clean: from a noisy one the network invents structure. Raise it for noisy data.
+
+    - default: `0.003`
+    - minimum: `0.0`
+    - maximum: `1.0`
+    - precision: 4 decimal places
+
+: - __weight__ (*double*) - Weight of the network. Against the measured projections. The original code corresponds to 3, which suits patients and luggage; 0.1 was best on simulated samples. Lower follows the projections, and their noise, more closely.
+
+    - default: `0.1`
+    - minimum: `0.0001`
+    - maximum: `100.0`
+    - precision: 4 decimal places
+
+: - __brightness__ (*double*) - Brightness for the network. Value that bright parts of the sample get inside the network. Its training images reach about 0.05 to 0.2. The result keeps the units of the data.
+
+    - default: `0.1`
+    - minimum: `0.01`
+    - maximum: `1.0`
+    - precision: 3 decimal places
+
+: - __steps__ (*int*) - Denoising steps. 20 is almost as good and twice as fast; 10 is worse.
+
+    - default: `40`
+    - minimum: `5`
+    - maximum: `1000`
+
+: - __turn__ (*bool*) - Turn the sample as in the training. The network knows missing angles only where the training had them. Without this it gained nothing over TV.
+
+    - default: `True`
+
+: - __seed__ (*int*) - Seed of the noise
+
+    - default: `0`
+    - minimum: `0`
+    - maximum: `1000000`
+
+: - __batch_size__ (*int*) - Slices per network batch. Lower it if the GPU runs out of memory.
+
+    - default: `2`
+    - minimum: `1`
+    - maximum: `64`
+
+: - __output_size__ (*int*) - Output x/y size (0 = automatic). Width of the volume across the axis, in voxels
+
+    - default: `0`
+    - minimum: `0`
+    - maximum: `10000`
+
+: - __axis_file__ (*file*) - rotation_axis.json (blank = middle of the image). The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
+
+    - default: `""`
+
+: - __manual_axis__ (*bool*) - Use manual axis values instead
+
+    - default: `False`
+
+: - __rotation_center__ (*double*) - Manual center (px at reference row, -1 = middle). Column of the rotation axis at the reference row, counted from 0
+
+    - default: `-1.0`
+    - minimum: `-1.0`
+    - maximum: `100000.0`
+    - precision: 3 decimal places
+
+: - __axis_tilt_deg__ (*double*) - Manual axis tilt (deg). Tilt of the axis in the detector plane
+
+    - default: `0.0`
+    - minimum: `-89.0`
+    - maximum: `89.0`
+    - precision: 3 decimal places
+
+: - __axis_reference_row__ (*double*) - Manual reference row (-1 = middle). Row at which the center applies
+
+    - default: `-1.0`
+    - minimum: `-1.0`
+    - maximum: `100000.0`
+    - precision: 1 decimal places
+
+: - __transforms_file__ (*file*) - Alignment transforms .npy for FOV mask (optional). Transforms saved by the alignment. With them, pixels that were never measured are ignored
+
+    - default: `""`
+
+: - __mask_margin__ (*double*) - Mask margin (px). Also ignores this many pixels next to unmeasured ones
+
+    - default: `2.0`
+    - minimum: `0.0`
+    - maximum: `100.0`
+    - precision: 1 decimal places
+
+: - __dolce_dir__ (*directory*) - DOLCE folder (has guided_diffusion)
+
+    - default: `""`
+
+: - __dolce_weights__ (*file*) - DOLCE weights (model512_all.pt)
+
+    - default: `""`
+
+: - __code_dir__ (*directory*) - Code folder (has the tomo_recon .py files). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - the changed data
+
+Implementation
+
+: - **Python script:** `ReconstructDOLCE.py`
+
+: - **JSON descriptor:** `ReconstructDOLCE.json`
 
 : - **Runs in:** `pfitre`
 

@@ -1,0 +1,26 @@
+# Segmentation environment for Tomviz: FastSAM (ultralytics) and random forests
+# (scikit-learn) on CUDA. The FastSAM weights are downloaded separately; see README.md in
+# the repo root. ultralytics is pinned because it is released almost daily.
+
+[workspace]
+name = "segment-tomviz"
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64"]
+version = "0.1.0"
+
+[system-requirements]
+cuda = "12.0"
+
+[dependencies]
+python = "3.13.*"
+cuda-version = "12.9.*"
+pytorch = { version = "2.12.*", build = "*cuda*" }
+torchvision = "*"
+ultralytics = "8.4.239.*"
+scikit-learn = "1.10.*"
+scikit-image = "*"
+numpy = "*"
+scipy = "*"
+matplotlib = "*"
+tifffile = "*"
+tomviz-pipeline = "3.2.2.*"

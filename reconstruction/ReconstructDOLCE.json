@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 2,
+  "name": "ReconstructDOLCE",
+  "label": "3.4b Reconstruction: DOLCE (diffusion), limited tilt range",
+  "description": "For tilt series with a large missing range (about 60 to 120 degrees measured): a diffusion model trained on CT slices (Liu et al., ICCV 2023) fills in what the angles do not show, while the volume keeps fitting the measured projections. Aligned tilt series in, Volume out. What it adds is an educated guess: compare with 3.1.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "Volume"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "selected_scalars",
+      "label": "Arrays to reconstruct",
+      "description": "Each one is reconstructed on its own with the same settings, so the time grows with their number.",
+      "type": "select_scalars",
+      "input": "volume"
+    },
+    {
+      "name": "rotation_axis",
+      "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration",
+      "default": 1,
+      "options": [
+        {
+          "Array Y (vertical axis, TIFF-loaded stack)": 0
+        },
+        {
+          "Array X (tomviz convention)": 1
+        }
+      ]
+    },
+    {
+      "name": "samples",
+      "label": "Volumes to average",
+      "type": "int",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 64,
+      "description": "Each starts from other noise. With 2 or more, their spread is saved as an uncertainty: where it is large, the network is guessing. The time grows in proportion."
+    },
+    {
+      "name": "first_slice",
+      "label": "First slice",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100000,
+      "description": "Along the rotation axis. Try a few slices before a whole volume."
+    },
+    {
+      "name": "last_slice",
+      "label": "Last slice (-1 = last)",
+      "type": "int",
+      "default": -1,
+      "minimum": -1,
+      "maximum": 100000
+    },
+    {
+      "name": "tv",
+      "label": "TV of the first reconstruction",
+      "type": "double",
+      "default": 0.003,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "precision": 4,
+      "description": "The network starts from a reconstruction with total variation. It should look clean: from a noisy one the network invents structure. Raise it for noisy data."
+    },
+    {
+      "name": "weight",
+      "label": "Weight of the network",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 0.0001,
+      "maximum": 100.0,
+      "precision": 4,
+      "description": "Against the measured projections. The original code corresponds to 3, which suits patients and luggage; 0.1 was best on simulated samples. Lower follows the projections, and their noise, more closely."
+    },
+    {
+      "name": "brightness",
+      "label": "Brightness for the network",
+      "type": "double",
+      "default": 0.1,
+      "minimum": 0.01,
+      "maximum": 1.0,
+      "precision": 3,
+      "description": "Value that bright parts of the sample get inside the network. Its training images reach about 0.05 to 0.2. The result keeps the units of the data."
+    },
+    {
+      "name": "steps",
+      "label": "Denoising steps",
+      "type": "int",
+      "default": 40,
+      "minimum": 5,
+      "maximum": 1000,
+      "description": "20 is almost as good and twice as fast; 10 is worse."
+    },
+    {
+      "name": "turn",
+      "label": "Turn the sample as in the training",
+      "type": "bool",
+      "default": true,
+      "description": "The network knows missing angles only where the training had them. Without this it gained nothing over TV."
+    },
+    {
+      "name": "seed",
+      "label": "Seed of the noise",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    {
+      "name": "batch_size",
+      "label": "Slices per network batch",
+      "type": "int",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 64,
+      "description": "Lower it if the GPU runs out of memory."
+    },
+    {
+      "name": "output_size",
+      "label": "Output x/y size (0 = automatic)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000
+    },
+    {
+      "name": "axis_file",
+      "label": "rotation_axis.json (blank = middle of the image)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "manual_axis",
+      "label": "Use manual axis values instead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "rotation_center",
+      "label": "Manual center (px at reference row, -1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_tilt_deg",
+      "label": "Manual axis tilt (deg)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": -89.0,
+      "maximum": 89.0,
+      "precision": 3
+    },
+    {
+      "name": "axis_reference_row",
+      "label": "Manual reference row (-1 = middle)",
+      "type": "double",
+      "default": -1.0,
+      "minimum": -1.0,
+      "maximum": 100000.0,
+      "precision": 1
+    },
+    {
+      "name": "transforms_file",
+      "label": "Alignment transforms .npy for FOV mask (optional)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "mask_margin",
+      "label": "Mask margin (px)",
+      "type": "double",
+      "default": 2.0,
+      "minimum": 0.0,
+      "maximum": 100.0,
+      "precision": 1
+    },
+    {
+      "name": "dolce_dir",
+      "label": "DOLCE folder (has guided_diffusion)",
+      "type": "directory",
+      "default": ""
+    },
+    {
+      "name": "dolce_weights",
+      "label": "DOLCE weights (model512_all.pt)",
+      "type": "file",
+      "default": ""
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (has the tomo_recon .py files)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}

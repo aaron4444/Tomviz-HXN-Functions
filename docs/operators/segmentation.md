@@ -1,6 +1,6 @@
 # Segmentation
 
-This category contains 5 operator(s).
+This category contains 7 operator(s).
 
 :::{class} mask_above_threshold
 __4.1 Segmentation: Mask Above Threshold__
@@ -380,5 +380,222 @@ Implementation
 : - **JSON descriptor:** `BondOrder.json`
 
 : - **Runs in:** `tomobar`
+
+:::
+:::{class} FastSAMSegmentation
+__4.8 Segmentation: FastSAM, three directions__
+
+Outlines the objects in the active array on every slice along all three axes with FastSAM, keeps what at least two directions agree on, and gives each object its own number. For separate objects at least 8 voxels wide. No training and no text prompt.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: Enter the object size first; it sets the zoom, because FastSAM misses objects of a few pixels. For separate particles or grains. On a dense lattice of particles 4 voxels wide, and on the wires of a chip, it missed most of them: use 4.9 there. Needs the FastSAM weights (README, Setup). Its result can start 4.9: choose "Labels in another array", the array "Object number", and tick "The labels are object numbers".
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __object_size__ (*double*) - Object size (nm). About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __largest_size__ (*double*) - Largest object (nm, 0 = no limit). Wider outlines are ignored, such as the whole sample.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __views__ (*enumeration*) - Directions that must agree. Fewer finds more, but also more that is not there.
+
+    - default: `2`
+    - options:
+      - `1` - 1 of 3
+      - `2` - 2 of 3
+      - `3` - 3 of 3
+
+: - __model__ (*enumeration*) - Model. The large one was better on simulated particles and wires.
+
+    - default: `0`
+    - options:
+      - `0` - Large
+      - `1` - Small, faster
+
+: - __confidence__ (*double*) - Confidence. Lower finds more objects, and more wrong ones.
+
+    - default: `0.2`
+    - minimum: `0.01`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __contrast__ (*double*) - Smallest contrast. An object must be brighter than its surroundings by this share of the full brightness. Removes outlines of noise and background.
+
+    - default: `0.12`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.02`
+    - precision: 2 decimal places
+
+: - __smoothing__ (*double*) - Smoothing (share of the object size). Smooths the volume in 3D first. Try 0.1 to 0.2 for noisy data.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __split__ (*bool*) - Split touching objects. Divides connected objects at the object size. Turn off for wires and networks.
+
+    - default: `True`
+
+: - __smallest__ (*double*) - Smallest object (share of the usual volume). Smaller specks are removed. 1 is a sphere of the object size.
+
+    - default: `0.15`
+    - minimum: `0`
+    - maximum: `10`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __dark_objects__ (*bool*) - Objects are darker than their surroundings. For pores, or phase with the opposite sign.
+
+    - default: `False`
+
+: - __fastsam_weights__ (*directory*) - Folder with FastSAM-x.pt and FastSAM-s.pt
+
+    - default: `""`
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - arrays "Object number" (0 is background), "FastSAM views" (how many directions see an object) and the input array
+
+Implementation
+
+: - **Python script:** `FastSAMSegmentation.py`
+
+: - **JSON descriptor:** `FastSAMSegmentation.json`
+
+: - **Runs in:** `segment`
+
+:::
+:::{class} RandomForestSegmentation
+__4.9 Segmentation: Random Forest, 3D__
+
+Segments the active array with a random forest that looks at brightness, edges and curvature in 3D around each voxel, at scales that follow the object size. It is trained in seconds from a local threshold, your own level, labels in another array, or taken from a file. Good for lattices, wires and other dense or small structures.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: Enter the object size and run it. If the objects come out too thin or too thick, change the threshold factor, or enter your own level. Trained from a threshold, the forest mostly repeats that threshold with cleaner edges, so the start matters most; it learns more from labels painted by hand (paint every class, also close to the borders). Untick "Split touching objects" for wires. For the exact positions in a regular particle lattice use 4.4.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __object_size__ (*double*) - Object size (nm). About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __start__ (*enumeration*) - Train from. The local threshold follows brightness that changes over the sample.
+
+    - default: `0`
+    - options:
+      - `0` - Local threshold (Otsu in small cubes)
+      - `1` - One threshold for the volume (Otsu)
+      - `2` - My own level
+      - `3` - Labels in another array
+      - `4` - Saved forest (no training)
+
+: - __factor__ (*double*) - Threshold factor. For the two Otsu thresholds: below 1 takes in more, above 1 less.
+
+    - default: `1.0`
+    - minimum: `0.05`
+    - maximum: `10`
+    - step: `0.1`
+    - precision: 2 decimal places
+
+: - __level__ (*double*) - My own level. Brightness in the unit of the data. Look it up in the histogram.
+
+    - default: `0.0`
+    - minimum: `-1000000000.0`
+    - maximum: `1000000000.0`
+    - precision: 6 decimal places
+
+: - __labels_array__ (*string*) - Array with the labels. Name of an array of this data, for example painted labels: 0 = not labeled, 1 = background, 2 and up = classes.
+
+    - default: `""`
+
+: - __labels_are_objects__ (*bool*) - The labels are object numbers. Tick for the result of 4.2, 4.4 or 4.8: every number is then the same class, and 0 is background.
+
+    - default: `False`
+
+: - __object_class__ (*int*) - Class to number (0 = the highest). With more than two classes: the one whose objects are counted.
+
+    - default: `0`
+    - minimum: `0`
+    - maximum: `255`
+
+: - __certainty__ (*double*) - Certainty. Share of the trees that must agree. Higher gives smaller, safer objects.
+
+    - default: `0.5`
+    - minimum: `0.05`
+    - maximum: `0.99`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __split__ (*bool*) - Split touching objects. Divides connected objects at the object size. Turn off for wires and networks.
+
+    - default: `True`
+
+: - __smallest__ (*double*) - Smallest object (share of the usual volume). Smaller specks are removed. 1 is a sphere of the object size.
+
+    - default: `0.15`
+    - minimum: `0`
+    - maximum: `10`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __dark_objects__ (*bool*) - Objects are darker than their surroundings. For pores, or phase with the opposite sign.
+
+    - default: `False`
+
+: - __trees__ (*int*) - Trees. More are slower and slightly steadier.
+
+    - default: `60`
+    - minimum: `5`
+    - maximum: `500`
+
+: - __save_forest__ (*save_file*) - Save the forest (.npz, optional). To use the same forest on other samples.
+
+    - default: `""`
+
+: - __forest_file__ (*file*) - Saved forest (.npz)
+
+    - default: `""`
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - arrays "Object number" (0 is background), "Class", "Certainty" (share of the trees) and the input array
+
+: - __forest__ - optional .npz file with the trained forest
+
+Implementation
+
+: - **Python script:** `RandomForestSegmentation.py`
+
+: - **JSON descriptor:** `RandomForestSegmentation.json`
+
+: - **Runs in:** `segment`
 
 :::

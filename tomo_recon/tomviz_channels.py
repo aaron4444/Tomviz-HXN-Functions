@@ -70,6 +70,7 @@ def for_each_channel(run, inputs, selected_scalars=None, **parameters):
         if out is None:
             out = result
         else:
-            out.set_scalars(name, result.scalars(name))
+            for part in result.scalars_names:          # also its uncertainty, if there is one
+                out.set_scalars(part, result.scalars(part))
     out.active_name = data.active_name if data.active_name in names else names[0]
     return {'volume': out}

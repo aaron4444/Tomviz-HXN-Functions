@@ -7,7 +7,7 @@ subfolders) and fills in the machine-specific parts of its json:
     Tomviz's own Python and need none. Those that need an environment that is not
     installed are left out, so that everything in the menu works
   - code_dir default: this checkout's tomo_recon folder
-  - the PFITRE, NAFNet and SCUNet code folders and the weights folder, if given
+  - the PFITRE, DOLCE, NAFNet and SCUNet code folders and the weights folder, if given
 The panels of the operators need another Tomviz, so they are left out of the copies.
 On Windows it also adds a file to each environment, without which Tomviz 3.1.1 cannot
 start them. The originals are never changed. Rerun after pulling or editing an operator.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
-ENVS = ('tomobar', 'pfitre', 'sam', 'nafnet', 'scunet')
+ENVS = ('tomobar', 'pfitre', 'sam', 'segment', 'nafnet', 'scunet')
 
 # Folder -> operators and the pixi env each runs in. None = Tomviz's own Python.
 # 'env?' = Tomviz's own Python as well, but faster, on the GPU, in that env if it is installed.
@@ -57,6 +57,7 @@ OPERATORS = {
         'ReconstructTiltedTV': 'tomobar?',
         'ReconstructRESIRE': 'tomobar?',
         'ReconstructPFITRE': 'pfitre',
+        'ReconstructDOLCE': 'pfitre',
         'PFITRE_150': 'pfitre',
         'PFITRE_2d_centers': 'pfitre',
         'tomobar_slab2': 'tomobar',
@@ -70,6 +71,8 @@ OPERATORS = {
         'SeparateParticles': 'tomobar',
         'LatticePeaks': 'tomobar',
         'BondOrder': 'tomobar',
+        'FastSAMSegmentation': 'segment',
+        'RandomForestSegmentation': 'segment',
     },
     'other': {
         'SinogramMetrics': None,
@@ -116,10 +119,11 @@ def main():
         parser.add_argument('--%s-env' % name, type=Path,
                             default=ROOT / 'envs' / name / '.pixi' / 'envs' / 'default')
     parser.add_argument('--pfitre-dir', type=Path, help='clone of chonghangzhao/PFITRE')
+    parser.add_argument('--dolce-dir', type=Path, help='clone of wustl-cig/DOLCE')
     parser.add_argument('--nafnet-dir', type=Path, help='clone of megvii-research/NAFNet')
     parser.add_argument('--scunet-dir', type=Path, help='clone of cszn/SCUNet')
     parser.add_argument('--weights-dir', type=Path,
-                        help='folder with pfitre/, sam3/, nafnet/ and scunet/ inside')
+                        help='folder with pfitre/, dolce/, sam3/, fastsam/, nafnet/ and scunet/ inside')
     parser.add_argument('--out', type=Path, default=ROOT / 'local-operators')
     args = parser.parse_args()
     envs = {name: getattr(args, name + '_env').absolute() for name in ENVS}
@@ -133,9 +137,11 @@ def main():
     if args.weights_dir:
         weights = args.weights_dir.absolute()
         defaults['ckpt'] = sam_checkpoint(weights / 'sam3')
+        defaults['fastsam_weights'] = weights / 'fastsam'
         defaults['weights_file'] = weights / 'pfitre' / 'ckpt_PFITRE.pth'
+        defaults['dolce_weights'] = weights / 'dolce' / 'model512_all.pt'
         code_paths[BEAMLINE_PFITRE + '/ckpt_PFITRE.pth'] = defaults['weights_file']
-    for name in ('nafnet', 'scunet'):
+    for name in ('dolce', 'nafnet', 'scunet'):
         if getattr(args, name + '_dir'):
             defaults[name + '_dir'] = getattr(args, name + '_dir').absolute()
     if args.pfitre_dir:

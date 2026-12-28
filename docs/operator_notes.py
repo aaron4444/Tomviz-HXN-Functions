@@ -26,6 +26,7 @@ USAGE = {
     'ReconstructRESIRE': 'As good as accelerated SIRT, from a different approach: useful as a second opinion.',
     'tomobar_slab2': 'Assumes the axis along array x, not tilted, and positive normalized input (1.1). Try a thin slab first. CenterRotOffset is (detector size - 1) / 2 minus the center from 2.7.',
     'ReconstructPFITRE': 'Uses a trained neural network. Start with rho 300; lower it for few tilts. Compare with 3.1, because a network can add detail. Needs the PFITRE code and weights (README, Setup).',
+    'ReconstructDOLCE': 'Only for a large missing range: 60 to 120 degrees measured. It gives better outlines and large shapes than 3.1, not better fine detail: a lattice of small particles stays smeared. Try a few slices first (about 2 to 7 s per slice and volume), and always compare with 3.1. The uncertainty shows only how much the network varies: it can be sure and wrong. Needs the DOLCE code and weights (README, Setup).',
     'PFITRE_2d_centers': 'Find the shift that gives the sharpest slice, then enter it in 3.6.',
     'PFITRE_150': 'Enter the shift found with 3.5. Runs the whole dataset unless you set the first and last slice.',
     'ReconstructToMoBAR': 'Set the axis, then compare methods, regularizers or strengths on a few rows with the operator tester (5.3), then run the best on all.',
@@ -33,6 +34,8 @@ USAGE = {
     'FuseTomographyHAADF': 'As 3.9a, with 1.8 instead of 1.7. The HAADF tilt series is the second input, aligned to the maps and on the same pixels.',
     'mask_above_threshold': 'Sets every value above the threshold to 0, for example to remove hot spots. It does not make a label map.',
     'sam3v0': 'Name the objects in the prompt. Good for separate objects; it found none of the particles in a dense lattice, for which 4.4 is meant. Needs the SAM 3 weights (README, Setup).',
+    'FastSAMSegmentation': 'Enter the object size first; it sets the zoom, because FastSAM misses objects of a few pixels. For separate particles or grains. On a dense lattice of particles 4 voxels wide, and on the wires of a chip, it missed most of them: use 4.9 there. Needs the FastSAM weights (README, Setup). Its result can start 4.9: choose "Labels in another array", the array "Object number", and tick "The labels are object numbers".',
+    'RandomForestSegmentation': 'Enter the object size and run it. If the objects come out too thin or too thick, change the threshold factor, or enter your own level. Trained from a threshold, the forest mostly repeats that threshold with cleaner edges, so the start matters most; it learns more from labels painted by hand (paint every class, also close to the borders). Untick "Split touching objects" for wires. For the exact positions in a regular particle lattice use 4.4.',
     'SeparateParticles': 'Use the reconstruction of the element that marks the particles. Leave the spacing at 0 to measure it, and compare the methods on a small part. Lattice seeds suit regular lattices, blob seeds disordered ones. Trust positions and numbers, not outlines.',
     'LatticePeaks': 'Run it once, look at the domain map and the table, then enter the domains to keep. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.',
     'BondOrder': 'Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Compare tolerances of 8 to 15 degrees: too small loses particles, too large joins crystals. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.',
@@ -46,6 +49,9 @@ USAGE = {
 
 # What an operator returns, where that is not simply the changed data.
 RESULTS = {
+    'FastSAMSegmentation': [('volume', 'arrays "Object number" (0 is background), "FastSAM views" (how many directions see an object) and the input array')],
+    'RandomForestSegmentation': [('volume', 'arrays "Object number" (0 is background), "Class", "Certainty" (share of the trees) and the input array'),
+                                 ('forest', 'optional .npz file with the trained forest')],
     'SeparateParticles': [('volume', 'array "Particle number" (0 is background) and the input array'),
                           ('table', 'optional CSV: number, position, brightness and order of the lattice around each particle')],
     'LatticePeaks': [('volume', 'only the lattice, the domain of each voxel, and the strength of the lattice there'),

@@ -5,7 +5,7 @@ as released, without patches or access to the beamline. Development happens on t
 `tomviz-workspace`, which also has interactive panels that need a Tomviz built from source.
 
 Tomviz operators for HXN tomography (XRF and ptychography): alignment, rotation
-axis finding, and reconstruction with tilted-axis TV, ToMoBAR and PFITRE.
+axis finding, and reconstruction with tilted-axis TV, ToMoBAR, PFITRE and DOLCE.
 
 ## Quick start
 
@@ -29,7 +29,8 @@ simulated data. Linux and macOS were not tested with this branch.
 | Nothing | Normalize Projections, Normalize Frame Sums, Clean Tilt Series, Transpose, MLL Stage Scaling Fix, Pre-alignment, Apply Saved Transforms, GENFIRE Refinement, Find Rotation Center, Find Rotation Axis, Threshold Mask, Sinogram Metrics, Resolution in nm, Power Spectrum in nm |
 | Nothing, but much faster with `tomobar` | Tilted SART/SIRT + TV, RESIRE, Fuse XRF, Phase and Probe, Fuse EDS with HAADF, Sparse Inpainting |
 | `tomobar` environment, NVIDIA GPU | Align Tomography Stack, Projection Matching, Probe Deconvolution, Self-absorption, ToMoBAR (3.3 and 3.8), 3D Fusion (3.9a, 3.9b), Separate Particles, Lattice Peaks, Bond Order q4/q6, Operator Tester, Tomography Assistant |
-| `pfitre` environment, NVIDIA GPU | PFITRE (3 operators; PFITRE code and weights), Diffusion Inpainting (weights included), BRISQUE Score |
+| `pfitre` environment, NVIDIA GPU | PFITRE (3 operators; PFITRE code and weights), DOLCE (its code and weights), Diffusion Inpainting (weights included), BRISQUE Score |
+| `segment` environment, NVIDIA GPU | Random Forest (nothing else needed), FastSAM (weights, downloaded by `install.py`) |
 | `sam`, `nafnet` or `scunet` environment | SAM 3, NAFNet, SCUNet (each needs its code or weights) |
 
 Good to know in Tomviz 3.1.1:
@@ -45,13 +46,13 @@ Good to know in Tomviz 3.1.1:
 |---|---|
 | `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), deconvolution, fusion, inpainting, transpose |
 | `alignment/` | Stage correction, projection alignment, rotation center and axis |
-| `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE |
-| `segmentation/` | Particle separation, lattice peaks and domains, SAM 3, threshold mask |
+| `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE, DOLCE |
+| `segmentation/` | Particle separation, random forest, FastSAM, lattice peaks and domains, SAM 3, threshold mask |
 | `other/` | BRISQUE and sinogram quality scores, operator tester, assistant |
 | `tomo_recon/` | Python modules the operators import |
 | `docs/` | Reference of all operators and their parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. `make_docs.py` writes it from the `.json` files |
 | `OPERATORS.md` | Notes on the tilted-axis operators |
-| `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `nafnet`, `scunet` |
+| `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `segment`, `nafnet`, `scunet` |
 | `install.bat`, `install.sh` | Set up a new machine (both start `install.py`) |
 | `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
 | `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
@@ -105,20 +106,23 @@ By hand:
    `--tomobar-env PATH` or `--pfitre-env PATH`. It must contain
    `tomviz-pipeline` 3.1.3 or newer, below 4.
 
-   PFITRE, SAM 3, NAFNet and SCUNet also need code or weights that are not in this
+   PFITRE, DOLCE, SAM 3, FastSAM, NAFNet and SCUNet also need code or weights that are not in this
    repository. Install the matching environment from `envs/`, then pass the folders:
 
-       python setup_operators.py --weights-dir WEIGHTS --pfitre-dir PFITRE --nafnet-dir NAFNet --scunet-dir SCUNet
+       python setup_operators.py --weights-dir WEIGHTS --pfitre-dir PFITRE --dolce-dir DOLCE --nafnet-dir NAFNet --scunet-dir SCUNet
 
    | In WEIGHTS | Files | From |
    |---|---|---|
    | `pfitre/` | `ckpt_PFITRE.pth` | [PFITRE README](https://github.com/chonghangzhao/PFITRE) |
+   | `dolce/` | `model512_all.pt` (1.0 GB; 3.4b runs in the `pfitre` environment) | [DOLCE README](https://github.com/wustl-cig/DOLCE) |
    | `sam3/` | `sam3.pt`, or a fine-tuned checkpoint (`.pt`) | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
+   | `fastsam/` | `FastSAM-x.pt`, `FastSAM-s.pt` (4.8 only; `install.py` downloads them) | [Ultralytics assets](https://github.com/ultralytics/assets/releases/tag/v8.4.0) |
    | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
    | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
    | none needed | `weights/fusion/fusion_diffusion.pth` | comes with this repository, trained on simulated maps. To train it again, run `python tomo_recon/fusion_diffusion.py --out weights/fusion` in the `pfitre` environment (the weights used here took about 4 hours in total, on one GPU) |
 
    The code folders are clones of [PFITRE](https://github.com/chonghangzhao/PFITRE),
+   [DOLCE](https://github.com/wustl-cig/DOLCE),
    [NAFNet](https://github.com/megvii-research/NAFNet) and
    [SCUNet](https://github.com/cszn/SCUNet).
 
@@ -267,6 +271,16 @@ above after editing an original.
   you set the first and last slice, counted from 0. Its projector needs CuPy,
   now part of `envs/pfitre` (rerun `pixi install` there after a pull). The 140 x 200 pixel
   chip Cu stack takes about a minute with it and took 19 minutes on the CPU.
+- **DOLCE** (3.4b; [Liu et al., ICCV 2023](https://github.com/wustl-cig/DOLCE)) is for tilt series
+  with a large missing range. Its diffusion model was trained on CT of patients and luggage, so
+  what it adds is a guess. The authors' network and weights are used; the sampler is repeated
+  with our projector for a tilted axis. Three things had to change for our samples: the volume is
+  turned so that the missing range lies where the training had it, the first reconstruction has
+  TV, and the network counts about 30 times less. On simulated solid shapes over 60, 90 or 120
+  degrees the error was then 3 to 28% below the best TV. On real tilt series cut to 110 or 120
+  degrees, against the volume from all tilts, coarse shapes were 5 to 25% closer than the best TV
+  in three of four cases and 11% worse in the fourth, but fine detail was worse in all. So use it for
+  outlines, not to resolve a particle lattice. With a full tilt range use 3.1.
 - **Denoising:** the networks were trained on photographs. Compare against the original
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and
