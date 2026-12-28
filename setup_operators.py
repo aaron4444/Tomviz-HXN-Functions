@@ -73,6 +73,7 @@ OPERATORS = {
     },
     'other': {
         'SinogramMetrics': None,
+        'ResolutionFSC': None,
         'BrisqueScore': 'pfitre',
         'OpenOperatorTester': 'tomobar',
         'OpenAssistant': 'tomobar',

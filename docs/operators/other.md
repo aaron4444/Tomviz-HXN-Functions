@@ -1,6 +1,6 @@
 # Other
 
-This category contains 4 operator(s).
+This category contains 5 operator(s).
 
 :::{class} SinogramMetrics
 __5.1 Other: Sinogram Smoothness Metrics__
@@ -172,5 +172,47 @@ Implementation
 : - **JSON descriptor:** `OpenAssistant.json`
 
 : - **Runs in:** `tomobar`
+
+:::
+:::{class} ResolutionFSC
+__5.6 Other: Resolution in nm (Fourier Shell Correlation)__
+
+Plots how well two halves of a reconstructed volume agree at each size of detail, in nm. The legend gives the resolution of each array: the size where its curve falls below the 1/2-bit limit.
+:::{method} transform(self, inputs, selected_scalars=None, voxel_size=0.0, x_axis=0)
+:::
+How to use
+: Use it instead of Tomviz's own Fourier Shell Correlation, whose scale is a factor of two too fine. It compares the volume with itself, so a smooth reconstruction can look perfect: use it to compare similar volumes. Nothing finer than four voxels can be seen.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays. The arrays to process; the others are passed on
+
+
+: - __voxel_size__ (*double*) - Voxel size in nm (0 = from the data). Only needed if the file has no voxel size, such as many TIFF files.
+
+    - default: `0.0`
+    - minimum: `0.0`
+    - maximum: `1000000.0`
+    - precision: 4 decimal places
+
+: - __x_axis__ (*enumeration*) - Horizontal axis
+
+    - default: `0`
+    - options:
+      - `0` - Resolution (nm)
+      - `1` - Spatial frequency (1/nm)
+
+Results
+: - __plot__ - one curve per array, its resolution in the legend, and the two limits
+
+Implementation
+
+: - **Python script:** `ResolutionFSC.py`
+
+: - **JSON descriptor:** `ResolutionFSC.json`
+
+: - **Runs in:** Tomviz's own Python, nothing to install
 
 :::

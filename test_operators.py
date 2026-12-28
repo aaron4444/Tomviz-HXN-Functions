@@ -663,6 +663,35 @@ def check_axis_in_the_middle():
             raise AssertionError('%s accepted a missing file' % name)
 
 
+def check_resolution():
+    """The scale must be right in nm, also for a volume that is not a cube."""
+    rng = np.random.default_rng(0)
+    for shape, spacing, limit in (((96, 96, 96), (10., 10., 10.), 60.),
+                                  ((48, 96, 80), (10., 10., 10.), 100.),
+                                  ((64, 64, 64), (5., 10., 8.), 100.)):
+        grid = np.meshgrid(*[np.fft.fftfreq(n, s) for n, s in zip(shape, spacing)], indexing='ij')
+        keep = np.sqrt(sum(g ** 2 for g in grid)) < 1 / limit      # no detail finer than this
+        volume = np.fft.ifftn(np.fft.fftn(rng.normal(size=shape)) * keep).real
+        volume = volume / volume.std() + 0.3 * rng.normal(size=shape)
+        data = Dataset({'Au_L': np.asfortranarray(volume.astype(np.float32))}, 'Au_L')
+        data.spacing = spacing
+        module = importlib.util.spec_from_file_location('fsc', OPERATORS / 'ResolutionFSC.py')
+        fsc = importlib.util.module_from_spec(module)
+        module.loader.exec_module(fsc)
+        node = fsc.ResolutionFSC()
+        table = node.transform({'volume': data})['plot']
+        title = table.column_names[1]
+        found = float(title.split(': ')[1].split()[0])
+        print('  finest detail %g nm: %s' % (limit, title))
+        assert title.endswith(' nm') and abs(found / limit - 1) < 0.15, title
+        assert '(nm)' in table.axes_labels[0] and (np.diff(table.column(table.column_names[0])) > 0).all()
+        table = node.transform({'volume': data}, x_axis=1)['plot']
+        assert '1/nm' in table.axes_labels[0]
+    data.spacing = (1., 1., 1.)
+    assert 'voxels' in node.transform({'volume': data})['plot'].axes_labels[0]
+    assert 'nm' in node.transform({'volume': data}, voxel_size=10.)['plot'].column_names[1]
+
+
 def check_no_lattice():
     """A sample without a particle lattice must say so."""
     sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
@@ -808,7 +837,7 @@ def check_public_tomviz():
         subprocess.run([sys.executable, setup_operators.__file__, '--no-envs', '--out', tmp],
                        check=True, capture_output=True)
         plain = [json.loads(p.read_text(encoding='utf-8')) for p in Path(tmp).glob('*.json')]
-        assert len(plain) == 17 and not any('tomviz_pipeline_env' in d for d in plain)
+        assert len(plain) == 18 and not any('tomviz_pipeline_env' in d for d in plain)
 
 
 def check_clean_and_matching():
@@ -1043,7 +1072,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

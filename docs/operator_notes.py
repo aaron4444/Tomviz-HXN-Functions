@@ -37,6 +37,7 @@ USAGE = {
     'LatticePeaks': 'Run it once, look at the domain map and the table, then enter the domains to keep. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.',
     'BondOrder': 'Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Compare tolerances of 8 to 15 degrees: too small loses particles, too large joins crystals. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.',
     'SinogramMetrics': 'Run on the original and on the aligned series with the same settings; the aligned one should score lower.',
+    'ResolutionFSC': 'Use it instead of Tomviz\'s own Fourier Shell Correlation, whose scale is a factor of two too fine. It compares the volume with itself, so a smooth reconstruction can look perfect: use it to compare similar volumes. Nothing finer than four voxels can be seen.',
     'BrisqueScore': 'Compare only images of the same kind, and check by eye.',
     'OpenOperatorTester': 'Opens the window described in the README under "Trying an operator and its parameters".',
     'OpenAssistant': 'Type the question, choose a folder for results, and continue in the window that opens. Open the pipeline it saves with File > Load State. See "Assistant" in the README.',
@@ -59,6 +60,7 @@ RESULTS = {
                          ('files', '`rotation_axis.json` in the chosen folder')],
     'FindRotationCenter': [('volume', 'the data, unchanged; the result is printed')],
     'SinogramMetrics': [('volume', 'the data, unchanged; the result is printed')],
+    'ResolutionFSC': [('plot', 'one curve per array, its resolution in the legend, and the two limits')],
     'PFITRE_2d_centers': [('volume', 'one image per shift, stacked along x')],
 }
 

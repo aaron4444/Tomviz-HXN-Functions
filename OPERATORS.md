@@ -20,6 +20,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | ProbeDeconvolution | sharpens and denoises maps with the measured ptychography probe (two inputs); TV or BM3D |
 | MLLStageFix | rescales projections for the X/Z piezo calibration and angle offset (scan switches piezo at 45 deg); refit each cycle with `tomo.py stage`; runs in Tomviz's own Python |
 | SinogramMetrics | alignment quality metrics (pass-through) |
+| ResolutionFSC | Fourier shell correlation in nm, with the resolution of each array |
 | AlignCoMCrossCorrelation | GENFIRE-style pre-alignment (CoM + cross-correlation) |
 | GenfireAngularRefinement | reconstruct-reproject-NCC angle/shift refinement (angles off by default) |
 | ProjectionMatching | refines a rough alignment against its own reconstruction and puts the untilted axis in the middle column; needs CuPy |
