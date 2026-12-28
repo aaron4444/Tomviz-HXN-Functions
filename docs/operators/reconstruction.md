@@ -84,7 +84,7 @@ Parameters
       - `1` - CPU
       - `2` - GPU (CuPy)
 
-: - __axis_file__ (*file*) - rotation_axis.json. The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
+: - __axis_file__ (*file*) - rotation_axis.json (blank = middle of the image). The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
 
     - default: `""`
 
@@ -92,7 +92,7 @@ Parameters
 
     - default: `False`
 
-: - __rotation_center__ (*double*) - Manual center (px at reference row). Column of the rotation axis at the reference row, counted from 0
+: - __rotation_center__ (*double*) - Manual center (px at reference row, -1 = middle). Column of the rotation axis at the reference row, counted from 0
 
     - default: `-1.0`
     - minimum: `-1.0`
@@ -215,7 +215,7 @@ Parameters
       - `1` - CPU
       - `2` - GPU (CuPy)
 
-: - __axis_file__ (*file*) - rotation_axis.json. The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
+: - __axis_file__ (*file*) - rotation_axis.json (blank = middle of the image). The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
 
     - default: `""`
 
@@ -223,7 +223,7 @@ Parameters
 
     - default: `False`
 
-: - __rotation_center__ (*double*) - Manual center (px at reference row). Column of the rotation axis at the reference row, counted from 0
+: - __rotation_center__ (*double*) - Manual center (px at reference row, -1 = middle). Column of the rotation axis at the reference row, counted from 0
 
     - default: `-1.0`
     - minimum: `-1.0`
@@ -509,7 +509,7 @@ Parameters
       - `1` - CPU
       - `2` - GPU (CuPy)
 
-: - __axis_file__ (*file*) - rotation_axis.json. The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
+: - __axis_file__ (*file*) - rotation_axis.json (blank = middle of the image). The `rotation_axis.json` that 2.7 or 2.9 saved. Replaces the manual values
 
     - default: `""`
 
@@ -517,7 +517,7 @@ Parameters
 
     - default: `False`
 
-: - __rotation_center__ (*double*) - Manual center (px at reference row). Column of the rotation axis at the reference row, counted from 0
+: - __rotation_center__ (*double*) - Manual center (px at reference row, -1 = middle). Column of the rotation axis at the reference row, counted from 0
 
     - default: `-1.0`
     - minimum: `-1.0`

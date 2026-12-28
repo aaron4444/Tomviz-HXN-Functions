@@ -151,13 +151,16 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
         if manual_axis:
             c, t = float(rotation_center), float(axis_tilt_deg)
             r = (h // 2) if float(axis_reference_row) < 0 else float(axis_reference_row)
-            if c < 0:
-                raise ValueError('Manual axis needs a rotation center >= 0')
+            c = (w - 1) / 2 if c < 0 else c
+        elif not (axis_file or '').strip():
+            c, t, r = (w - 1) / 2, 0.0, h // 2
+            print('ReconstructTiltedTV: no rotation_axis.json selected, so the axis is taken to be in the middle '
+                  'of the image (%g) and not tilted' % c)
         else:
-            if not axis_file or not os.path.isfile(axis_file):
-                raise ValueError('Select the rotation_axis.json from Find Rotation Axis (run it '
-                                 'with "Save calibration to folder" set), '
-                                 'or tick "Use manual axis values"')
+            if not os.path.isfile(axis_file):
+                raise ValueError('File not found: %s. Select the rotation_axis.json that Find '
+                                 'Rotation Axis saved, or leave it blank to use the middle of '
+                                 'the image' % axis_file)
             with open(axis_file) as f:
                 axis = json.load(f)
             c, t, r = (float(axis[k]) for k in

@@ -210,7 +210,7 @@
     },
     {
       "name": "axis_file",
-      "label": "rotation_axis.json",
+      "label": "rotation_axis.json (blank = middle of the image)",
       "type": "file",
       "default": ""
     },
@@ -222,7 +222,7 @@
     },
     {
       "name": "rotation_center",
-      "label": "Manual center (px at reference row)",
+      "label": "Manual center (px at reference row, -1 = middle)",
       "type": "double",
       "default": -1.0,
       "minimum": -1.0,

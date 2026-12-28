@@ -647,6 +647,22 @@ def check_every_channel():
         raise AssertionError('a channel that is not there was accepted')
 
 
+def check_axis_in_the_middle():
+    """Without a rotation_axis.json the axis is in the middle; a wrong path is an error."""
+    data = tilt_series(jitter=0)
+    for name in ('ReconstructTiltedTV', 'ReconstructRESIRE'):
+        manual = run(name, data, n_iter=5, manual_axis=True, rotation_center=31.5).active_scalars
+        for values in ({}, dict(manual_axis=True)):
+            found = run(name, data, n_iter=5, **values).active_scalars
+            assert np.allclose(found, manual, atol=1e-3 * manual.max()), (name, values)
+        try:
+            run(name, data, n_iter=5, axis_file='missing.json')
+        except ValueError as e:
+            assert 'not found' in str(e), e
+        else:
+            raise AssertionError('%s accepted a missing file' % name)
+
+
 def check_no_lattice():
     """A sample without a particle lattice must say so."""
     sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
@@ -1027,7 +1043,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_every_channel, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()
