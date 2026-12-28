@@ -9,7 +9,14 @@ import numpy as np
 import tomviz.nodes
 import tomviz.utils
 
-X_AXES = ['resolution', 'frequency']
+X_AXES = ['frequency', 'resolution']
+
+
+def frequency_title(highest, unit):
+    """Axis title that says what the numbers on the axis are in nm."""
+    step = max(m * 10.0 ** e for e in range(-9, 6) for m in (1, 2, 5) if m * 10.0 ** e <= highest / 2)
+    marks = ['%g = %.3g %s' % (f, 1 / f, unit) for f in (step / 2, step, 2 * step)]
+    return 'Spatial frequency (1/%s): %s' % (unit, ', '.join(marks))
 
 
 def shell_correlation(volume, spacing):
@@ -98,7 +105,7 @@ class ResolutionFSC(tomviz.nodes.TransformNode):
 
         use_frequency = (x_axis if isinstance(x_axis, str) else X_AXES[int(x_axis)]) == 'frequency'
         x = frequency if use_frequency else 1 / frequency
-        label = 'Spatial frequency (1/%s)' % unit if use_frequency else \
+        label = frequency_title(frequency[-1], unit) if use_frequency else \
             'Resolution, full period (%s): finer detail to the left' % unit
         rows = np.column_stack([x] + curves + [half, one])[::1 if use_frequency else -1]
         table = tomviz.utils.make_spreadsheet(

@@ -679,14 +679,16 @@ def check_resolution():
         fsc = importlib.util.module_from_spec(module)
         module.loader.exec_module(fsc)
         node = fsc.ResolutionFSC()
-        table = node.transform({'volume': data})['plot']
+        table = node.transform({'volume': data}, x_axis=1)['plot']
         title = table.column_names[1]
         found = float(title.split(': ')[1].split()[0])
         print('  finest detail %g nm: %s' % (limit, title))
         assert title.endswith(' nm') and abs(found / limit - 1) < 0.15, title
         assert '(nm)' in table.axes_labels[0] and (np.diff(table.column(table.column_names[0])) > 0).all()
-        table = node.transform({'volume': data}, x_axis=1)['plot']
-        assert '1/nm' in table.axes_labels[0]
+        table = node.transform({'volume': data})['plot']
+        assert '(1/nm)' in table.axes_labels[0]
+        assert (np.diff(table.column(table.column_names[0])) > 0).all()
+    assert fsc.frequency_title(0.05, 'nm').endswith('0.01 = 100 nm, 0.02 = 50 nm, 0.04 = 25 nm')
     data.spacing = (1., 1., 1.)
     assert 'voxels' in node.transform({'volume': data})['plot'].axes_labels[0]
     assert 'nm' in node.transform({'volume': data}, voxel_size=10.)['plot'].column_names[1]
@@ -705,14 +707,14 @@ def check_power_spectrum():
         psd = importlib.util.module_from_spec(module)
         module.loader.exec_module(psd)
         node = psd.PowerSpectrumNm()
-        table = node.transform({'volume': data})['plot']
+        table = node.transform({'volume': data}, x_axis=1)['plot']
         size, power, flat = (table.column(n) for n in table.column_names)
         peak = size[power.argmax()]
         print('  pattern of 40 nm along %s: peak at %.1f nm' % ('xyz'[along], peak))
         assert '(nm)' in table.axes_labels[0] and abs(peak / 40 - 1) < 0.06, peak
         fine = flat[size < 100]
         assert 0.8 < fine.min() and fine.max() < 1.25, (fine.min(), fine.max())
-    assert '1/nm' in node.transform({'volume': data}, x_axis=1)['plot'].axes_labels[0]
+    assert '(1/nm)' in node.transform({'volume': data})['plot'].axes_labels[0]
 
 
 def check_no_lattice():

@@ -9,7 +9,14 @@ import numpy as np
 import tomviz.nodes
 import tomviz.utils
 
-X_AXES = ['resolution', 'frequency']
+X_AXES = ['frequency', 'resolution']
+
+
+def frequency_title(highest, unit):
+    """Axis title that says what the numbers on the axis are in nm."""
+    step = max(m * 10.0 ** e for e in range(-9, 6) for m in (1, 2, 5) if m * 10.0 ** e <= highest / 2)
+    marks = ['%g = %.3g %s' % (f, 1 / f, unit) for f in (step / 2, step, 2 * step)]
+    return 'Spatial frequency (1/%s): %s' % (unit, ', '.join(marks))
 
 
 def power_spectrum(volume, spacing, soft_edges=True):
@@ -77,7 +84,7 @@ class PowerSpectrumNm(tomviz.nodes.TransformNode):
 
         use_frequency = (x_axis if isinstance(x_axis, str) else X_AXES[int(x_axis)]) == 'frequency'
         x = frequency if use_frequency else 1 / frequency
-        label = 'Spatial frequency (1/%s)' % unit if use_frequency else \
+        label = frequency_title(frequency[-1], unit) if use_frequency else \
             'Size of detail, full period (%s): finer detail to the left' % unit
         # A logarithmic axis cannot show 0.
         curves = [np.maximum(c, c[c > 0].min()) for c in curves]

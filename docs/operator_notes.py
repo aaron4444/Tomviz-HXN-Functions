@@ -62,7 +62,7 @@ RESULTS = {
     'FindRotationCenter': [('volume', 'the data, unchanged; the result is printed')],
     'SinogramMetrics': [('volume', 'the data, unchanged; the result is printed')],
     'ResolutionFSC': [('plot', 'one curve per array, its resolution in the legend, and the two limits')],
-    'PowerSpectrumNm': [('plot', 'one curve per array, both axes logarithmic')],
+    'PowerSpectrumNm': [('plot', 'one curve per array, power on a logarithmic scale')],
     'PFITRE_2d_centers': [('volume', 'one image per shift, stacked along x')],
 }
 

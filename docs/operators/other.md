@@ -201,8 +201,8 @@ Parameters
 
     - default: `0`
     - options:
-      - `0` - Resolution (nm)
-      - `1` - Spatial frequency (1/nm)
+      - `0` - Finer detail to the right (1/nm; the title gives nm)
+      - `1` - Finer detail to the left (nm)
 
 Results
 : - __plot__ - one curve per array, its resolution in the legend, and the two limits
@@ -243,8 +243,8 @@ Parameters
 
     - default: `0`
     - options:
-      - `0` - Size of detail (nm)
-      - `1` - Spatial frequency (1/nm)
+      - `0` - Finer detail to the right (1/nm; the title gives nm)
+      - `1` - Finer detail to the left (nm)
 
 : - __same_total__ (*bool*) - Scale every array to the same average power. Makes the shapes of the curves comparable between elements with different signal.
 
@@ -255,7 +255,7 @@ Parameters
     - default: `True`
 
 Results
-: - __plot__ - one curve per array, both axes logarithmic
+: - __plot__ - one curve per array, power on a logarithmic scale
 
 Implementation
 
