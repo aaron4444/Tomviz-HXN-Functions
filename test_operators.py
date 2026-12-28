@@ -512,6 +512,15 @@ def lattice_volumes(size=88, a=8.0):
     return volume, sites, grains
 
 
+def check_inputs_link():
+    """Tomviz labels the output of its older operators, such as Remove Arrays, ImageData. An
+    operator that asks for TiltSeries is then skipped with only "volume not linked"."""
+    for file in sorted(OPERATORS.glob('*.json')):
+        spec = json.loads(file.read_text(encoding='utf-8'))
+        for port in spec.get('inputs', []):
+            assert port['type'] == 'ImageData', '%s: %s' % (file.name, port)
+
+
 def check_segmentation():
     """Particles and domains must be the ones that were put in."""
     from scipy.spatial import cKDTree
@@ -872,7 +881,7 @@ def main():
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

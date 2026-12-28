@@ -6,7 +6,7 @@
   "inputs": [
     {
       "name": "volume",
-      "type": "TiltSeries"
+      "type": "ImageData"
     }
   ],
   "outputs": [

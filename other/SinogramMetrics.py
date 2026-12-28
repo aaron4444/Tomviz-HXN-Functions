@@ -65,6 +65,8 @@ class SinogramMetrics(tomviz.nodes.TransformNode):
                   save_report=''):
         atn = _load_module(code_dir)
         key, ds = _first_input(inputs)
+        if getattr(ds, 'tilt_angles', None) is None:
+            raise ValueError('Expected a tilt series, but this data has no tilt angles')
         arr = ds.active_scalars
         if arr is None or arr.ndim != 3:
             raise ValueError('Expected a 3D tilt series (x, y, tilt)')

@@ -12,7 +12,7 @@ How to use
 : Run on the original and on the aligned series with the same settings; the aligned one should score lower.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.

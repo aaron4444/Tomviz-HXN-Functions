@@ -8,11 +8,11 @@
   "inputs": [
     {
       "name": "volume",
-      "type": "TiltSeries"
+      "type": "ImageData"
     },
     {
       "name": "haadf",
-      "type": "TiltSeries"
+      "type": "ImageData"
     }
   ],
   "outputs": [

@@ -12,7 +12,7 @@ How to use
 : Only for data taken with the MLL stage, before alignment. Fit the two values with `tomo.py stage FILE` (README, Using them), separately for XRF maps and phase, and again for each beamtime cycle. Without it the volume has the wrong size across the axis, which no misfit shows.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. The scan direction is perpendicular to the rotation axis. EMD files loaded in Tomviz use Array X; a TIFF stack with a vertical axis is Array Y.
@@ -63,7 +63,7 @@ How to use
 : The usual first alignment, after 2.2. The whole sample must be in the image at every tilt.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -154,7 +154,7 @@ How to use
 : For series in which the sample leaves the scan at some tilts. On data that needs 2.2 it can hide the stretch and give a sharp volume of the wrong size.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -299,7 +299,7 @@ How to use
 : Applies an alignment again, for example to maps that were processed after it was found. Start from the unaligned series.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -373,7 +373,7 @@ How to use
 : A quick check on one row. It does not measure the tilt of the axis; use 2.7 or 2.9 for that.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -478,7 +478,7 @@ How to use
 : Run on the aligned series and set the output folder. Give the `rotation_axis.json` it writes to the reconstruction operators.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -614,7 +614,7 @@ How to use
 : After 2.3 and 2.7. Faster than 2.9 and a little less accurate. Refine the angles only if you doubt them.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -797,7 +797,7 @@ How to use
 : The best refinement, after 2.2 and 2.3. The misfit it prints must fall clearly. Set the folder: the reconstruction needs the transforms and the `rotation_axis.json` saved there.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Compare the -90 and +90 degree images: mirrored up-down means array x

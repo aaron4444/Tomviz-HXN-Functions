@@ -62,6 +62,8 @@ class NormalizeFrameSums(tomviz.nodes.TransformNode):
     def transform(self, inputs, rotation_axis=1, target='mean', code_dir=''):
         atn = _load_module(code_dir)
         key, ds = _first_input(inputs)
+        if getattr(ds, 'tilt_angles', None) is None:
+            raise ValueError('Expected a tilt series, but this data has no tilt angles')
         arr = ds.active_scalars
         if arr is None or arr.ndim != 3:
             raise ValueError('Expected a 3D tilt series (x, y, tilt)')

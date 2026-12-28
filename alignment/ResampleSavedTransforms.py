@@ -115,6 +115,8 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
             atn.cv2.setNumThreads(int(threads))
 
         key, ds = _first_input(inputs)
+        if getattr(ds, 'tilt_angles', None) is None:
+            raise ValueError('Expected a tilt series, but this data has no tilt angles')
         stack, n_bad = _tilt_series(ds, replace_nonfinite, rotation_axis)
         if transforms.shape != (len(stack), 3, 3):
             raise ValueError('Transforms have shape %s but the tilt series has %d '

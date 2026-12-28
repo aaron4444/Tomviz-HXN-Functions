@@ -12,7 +12,7 @@ How to use
 : The recommended reconstruction, with "Accelerated SIRT", about 50 iterations, and the axis and transforms files of the alignment. For accelerated SIRT a TV weight of 0.0003 suited strong maps, 0.003 weak ones, 0 phase; relaxation, TV iterations and TV step do not affect it. For SART and SIRT keep the TV weight at 0.001 or below.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -161,7 +161,7 @@ How to use
 : As good as accelerated SIRT, from a different approach: useful as a second opinion.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -375,7 +375,7 @@ How to use
 : Uses a trained neural network. Start with rho 300; lower it for few tilts. Compare with 3.1, because a network can add detail. Needs the PFITRE code and weights (README, Setup).
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -691,7 +691,7 @@ How to use
 : Set the axis, then compare methods, regularizers or strengths on a few rows with the operator tester (5.3), then run the best on all.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -828,7 +828,7 @@ How to use
 : For few or weak map tilts. Run 1.7 with "Fuse the maps" unticked, align all arrays together (2.3), find the axis (2.7), then this. With many good tilts of both it changes next to nothing.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __selected_scalars__ (*select_scalars*) - Elements. Include every element that contributes to the image.
@@ -926,9 +926,9 @@ How to use
 : As 3.9a, with 1.8 instead of 1.7. The HAADF tilt series is the second input, aligned to the maps and on the same pixels.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
-: - __haadf__ (*TiltSeries*)
+: - __haadf__ (*ImageData*)
 
 Parameters
 : - __selected_scalars__ (*select_scalars*) - Elements. Include every element that contributes to the image.

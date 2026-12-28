@@ -53,7 +53,7 @@ How to use
 : Only for series in which the whole sample is in the image at every tilt. Otherwise use Clean Tilt Series (1.2b), which compares line by line.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
@@ -93,7 +93,7 @@ How to use
 : First step for raw maps and phase. Run it once without removing tilts and read the list it prints, then decide. Set the rotation axis first.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Compare the -90 and +90 degree images: mirrored up-down means array x
@@ -336,7 +336,7 @@ How to use
 : Connect the maps and the ptychography probe. Enter the pixel size of the ptychography image, start with a strength of 0.15 to 1 and compare a few by eye. The log gives the misfit: near 1 is right, above it is too smooth, below it fits noise. Do not combine it with 1.7 or 1.9b.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 : - __probe__ (*ImageData*)
 
@@ -418,7 +418,7 @@ How to use
 : Align with 2.9 and reconstruct a hard line of the absorber (Au_L) first. Fit the strength on a strong soft line of the absorber (Au_M must look like Au_L) and enter that value for weak maps.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 Parameters
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Compare the -90 and +90 degree images: mirrored up-down means array x
@@ -475,7 +475,7 @@ How to use
 : Before alignment. The log says how much of the phase the maps explain and what was chosen for each element. Compare the sum of each map before and after: if it rises, material without a map of its own is put into that element. The images are matched by tilt angle, so set the angles of the phase and the probe too. Untick "Fuse the maps" to only add the phase, as 1.9a and 3.9a need it.
 
 Inputs
-: - __volume__ (*TiltSeries*)
+: - __volume__ (*ImageData*)
 
 : - __phase__ (*ImageData*)
 

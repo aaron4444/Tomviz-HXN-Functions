@@ -144,6 +144,8 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             atn.cv2.setNumThreads(int(threads))
 
         key, ds = _first_input(inputs)
+        if getattr(ds, 'tilt_angles', None) is None:
+            raise ValueError('Expected a tilt series, but this data has no tilt angles')
         self.progress.maximum = 3
         stack, n_bad = _tilt_series(ds, replace_nonfinite, rotation_axis)
         if n_bad:
