@@ -21,6 +21,7 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | MLLStageFix | rescales projections for the X/Z piezo calibration and angle offset (scan switches piezo at 45 deg); refit each cycle with `tomo.py stage`; runs in Tomviz's own Python |
 | SinogramMetrics | alignment quality metrics (pass-through) |
 | ResolutionFSC | Fourier shell correlation in nm, with the resolution of each array |
+| PowerSpectrumNm | power spectrum in nm; a lattice gives a peak at its spacing |
 | AlignCoMCrossCorrelation | GENFIRE-style pre-alignment (CoM + cross-correlation) |
 | GenfireAngularRefinement | reconstruct-reproject-NCC angle/shift refinement (angles off by default) |
 | ProjectionMatching | refines a rough alignment against its own reconstruction and puts the untilted axis in the middle column; needs CuPy |

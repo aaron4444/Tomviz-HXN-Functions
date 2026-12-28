@@ -692,6 +692,29 @@ def check_resolution():
     assert 'nm' in node.transform({'volume': data}, voxel_size=10.)['plot'].column_names[1]
 
 
+def check_power_spectrum():
+    """A pattern must give a peak at its size in nm along every direction, and noise a flat line."""
+    shape, spacing = (64, 96, 80), (5., 10., 8.)
+    noise = np.random.default_rng(0).normal(size=shape).astype(np.float32)
+    places = np.meshgrid(*[np.arange(n) * s for n, s in zip(shape, spacing)], indexing='ij')
+    for along in range(3):
+        waves = np.sin(2 * np.pi * places[along] / 40.).astype(np.float32) + 0.1 * noise
+        data = Dataset({'Au_L': np.asfortranarray(waves), 'noise': np.asfortranarray(noise)}, 'Au_L')
+        data.spacing = spacing
+        module = importlib.util.spec_from_file_location('psd', OPERATORS / 'PowerSpectrumNm.py')
+        psd = importlib.util.module_from_spec(module)
+        module.loader.exec_module(psd)
+        node = psd.PowerSpectrumNm()
+        table = node.transform({'volume': data})['plot']
+        size, power, flat = (table.column(n) for n in table.column_names)
+        peak = size[power.argmax()]
+        print('  pattern of 40 nm along %s: peak at %.1f nm' % ('xyz'[along], peak))
+        assert '(nm)' in table.axes_labels[0] and abs(peak / 40 - 1) < 0.06, peak
+        fine = flat[size < 100]
+        assert 0.8 < fine.min() and fine.max() < 1.25, (fine.min(), fine.max())
+    assert '1/nm' in node.transform({'volume': data}, x_axis=1)['plot'].axes_labels[0]
+
+
 def check_no_lattice():
     """A sample without a particle lattice must say so."""
     sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
@@ -837,7 +860,7 @@ def check_public_tomviz():
         subprocess.run([sys.executable, setup_operators.__file__, '--no-envs', '--out', tmp],
                        check=True, capture_output=True)
         plain = [json.loads(p.read_text(encoding='utf-8')) for p in Path(tmp).glob('*.json')]
-        assert len(plain) == 18 and not any('tomviz_pipeline_env' in d for d in plain)
+        assert len(plain) == 19 and not any('tomviz_pipeline_env' in d for d in plain)
 
 
 def check_clean_and_matching():
@@ -1072,7 +1095,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_power_spectrum, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

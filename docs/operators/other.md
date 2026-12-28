@@ -1,6 +1,6 @@
 # Other
 
-This category contains 5 operator(s).
+This category contains 6 operator(s).
 
 :::{class} SinogramMetrics
 __5.1 Other: Sinogram Smoothness Metrics__
@@ -212,6 +212,56 @@ Implementation
 : - **Python script:** `ResolutionFSC.py`
 
 : - **JSON descriptor:** `ResolutionFSC.json`
+
+: - **Runs in:** Tomviz's own Python, nothing to install
+
+:::
+:::{class} PowerSpectrumNm
+__5.7 Other: Power Spectrum in nm (PSD)__
+
+Plots how much structure a reconstructed volume holds at each size of detail, in nm. A regular lattice gives a peak at its spacing; where the curve becomes flat, noise takes over.
+:::{method} transform(self, inputs, selected_scalars=None, voxel_size=0.0, x_axis=0, same_total=True, soft_edges=True)
+:::
+How to use
+: Use it instead of Tomviz's own Power Spectrum Density, which uses the voxel size of x for every direction. More power at fine detail can be sharpness or noise: only a peak, or a second measurement, tells which.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays. The arrays to process; the others are passed on
+
+
+: - __voxel_size__ (*double*) - Voxel size in nm (0 = from the data). Only needed if the file has no voxel size, such as many TIFF files.
+
+    - default: `0.0`
+    - minimum: `0.0`
+    - maximum: `1000000.0`
+    - precision: 4 decimal places
+
+: - __x_axis__ (*enumeration*) - Horizontal axis
+
+    - default: `0`
+    - options:
+      - `0` - Size of detail (nm)
+      - `1` - Spatial frequency (1/nm)
+
+: - __same_total__ (*bool*) - Scale every array to the same average power. Makes the shapes of the curves comparable between elements with different signal.
+
+    - default: `True`
+
+: - __soft_edges__ (*bool*) - Fade out the edges of the volume. Without it, a sample cut off by the edge of the volume adds false fine detail.
+
+    - default: `True`
+
+Results
+: - __plot__ - one curve per array, both axes logarithmic
+
+Implementation
+
+: - **Python script:** `PowerSpectrumNm.py`
+
+: - **JSON descriptor:** `PowerSpectrumNm.json`
 
 : - **Runs in:** Tomviz's own Python, nothing to install
 

@@ -26,7 +26,7 @@ simulated data. Linux and macOS were not tested with this branch.
 
 | Needs | Operators |
 |---|---|
-| Nothing | Normalize Projections, Normalize Frame Sums, Clean Tilt Series, Transpose, MLL Stage Scaling Fix, Pre-alignment, Apply Saved Transforms, GENFIRE Refinement, Find Rotation Center, Find Rotation Axis, Threshold Mask, Sinogram Metrics, Resolution in nm |
+| Nothing | Normalize Projections, Normalize Frame Sums, Clean Tilt Series, Transpose, MLL Stage Scaling Fix, Pre-alignment, Apply Saved Transforms, GENFIRE Refinement, Find Rotation Center, Find Rotation Axis, Threshold Mask, Sinogram Metrics, Resolution in nm, Power Spectrum in nm |
 | Nothing, but much faster with `tomobar` | Tilted SART/SIRT + TV, RESIRE, Fuse XRF, Phase and Probe, Fuse EDS with HAADF, Sparse Inpainting |
 | `tomobar` environment, NVIDIA GPU | Align Tomography Stack, Projection Matching, Probe Deconvolution, Self-absorption, ToMoBAR (3.3 and 3.8), 3D Fusion (3.9a, 3.9b), Separate Particles, Lattice Peaks, Bond Order q4/q6, Operator Tester, Tomography Assistant |
 | `pfitre` environment, NVIDIA GPU | PFITRE (3 operators; PFITRE code and weights), Diffusion Inpainting (weights included), BRISQUE Score |

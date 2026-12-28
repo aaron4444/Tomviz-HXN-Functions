@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 2,
+  "name": "PowerSpectrumNm",
+  "label": "5.7 Other: Power Spectrum in nm (PSD)",
+  "description": "Plots how much structure a reconstructed volume holds at each size of detail, in nm. A regular lattice gives a peak at its spacing; where the curve becomes flat, noise takes over.",
+  "inputs": [
+    { "name": "volume", "type": "ImageData" }
+  ],
+  "outputs": [
+    { "name": "plot", "type": "Table" }
+  ],
+  "parameters": [
+    { "name": "selected_scalars", "label": "Arrays", "type": "select_scalars", "input": "volume" },
+    { "name": "voxel_size", "label": "Voxel size in nm (0 = from the data)",
+      "description": "Only needed if the file has no voxel size, such as many TIFF files.",
+      "type": "double", "default": 0.0, "minimum": 0.0, "maximum": 1000000.0, "precision": 4 },
+    { "name": "x_axis", "label": "Horizontal axis", "type": "enumeration", "default": 0,
+      "options": [{ "Size of detail (nm)": 0 }, { "Spatial frequency (1/nm)": 1 }] },
+    { "name": "same_total", "label": "Scale every array to the same average power",
+      "description": "Makes the shapes of the curves comparable between elements with different signal.",
+      "type": "bool", "default": true },
+    { "name": "soft_edges", "label": "Fade out the edges of the volume",
+      "description": "Without it, a sample cut off by the edge of the volume adds false fine detail.",
+      "type": "bool", "default": true }
+  ]
+}
