@@ -292,6 +292,13 @@ Inputs
 : - __volume__ (*volume*)
 
 Parameters
+: - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
+
+    - default: `1`
+    - options:
+      - `0` - Array Y (vertical axis, TIFF-loaded stack)
+      - `1` - Array X (tomviz convention)
+
 : - __use_slab__ (*bool*) - Use thin slab (faster)
 
     - default: `True`
@@ -566,7 +573,7 @@ Implementation
 :::{class} PFITRE_2d_centers
 __3.5 Reconstruction: PFITRE center test, one slice__
 
-PFITRE reconstruction of one slice at a range of center shifts, to find the sharpest one. The rotation axis must be along array x. The result is one image per shift, stacked along x.
+PFITRE reconstruction of one slice at a range of center shifts, to find the sharpest one. The result is one image per shift, stacked along x.
 :::{method} transform(self, dataset, **parameters)
 :::
 How to use
@@ -576,6 +583,13 @@ Inputs
 : - __volume__ (*volume*)
 
 Parameters
+: - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
+
+    - default: `1`
+    - options:
+      - `0` - Array Y (vertical axis, TIFF-loaded stack)
+      - `1` - Array X (tomviz convention)
+
 : - __slice_index__ (*int*) - Slice (-1 = middle)
 
     - default: `-1`
@@ -628,7 +642,7 @@ Implementation
 :::{class} PFITRE_150
 __3.6 Reconstruction: PFITRE, slice by slice__
 
-PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. The rotation axis must be along array x. Leave first and last slice at 0 and -1 for the whole dataset.
+PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. Leave first and last slice at 0 and -1 for the whole dataset.
 :::{method} transform(self, dataset, **parameters)
 :::
 How to use
@@ -638,6 +652,13 @@ Inputs
 : - __volume__ (*volume*)
 
 Parameters
+: - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
+
+    - default: `1`
+    - options:
+      - `0` - Array Y (vertical axis, TIFF-loaded stack)
+      - `1` - Array X (tomviz convention)
+
 : - __shift__ (*double*) - Center shift (px)
 
     - default: `0`

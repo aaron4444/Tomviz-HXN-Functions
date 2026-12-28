@@ -61,6 +61,7 @@ def _replace_active(ds, array, tilt_angles=None):
 class NormalizeFrameSums(tomviz.nodes.TransformNode):
     def transform(self, inputs, rotation_axis=1, target='mean', code_dir=''):
         atn = _load_module(code_dir)
+        importlib.import_module('scan_ids').restore(inputs)
         key, ds = _first_input(inputs)
         if getattr(ds, 'tilt_angles', None) is None:
             raise ValueError('Expected a tilt series, but this data has no tilt angles')

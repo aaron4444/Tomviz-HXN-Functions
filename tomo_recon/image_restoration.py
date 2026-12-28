@@ -54,6 +54,7 @@ def restore(volume, net, device, channels=1, axis=2, image_index=-1, strength=1.
     if not hi > lo:
         raise ValueError('The image is constant')
     lo, hi = lo - margin * (hi - lo) / (1 - 2 * margin), hi + margin * (hi - lo) / (1 - 2 * margin)
+    counts = images[todo].min() >= 0
     unstable = []
     for start in range(0, len(todo), batch_size):
         if canceled is not None and canceled():
@@ -70,6 +71,8 @@ def restore(volume, net, device, channels=1, axis=2, image_index=-1, strength=1.
                 unstable.append(int(i))
                 continue
             images[i] = strength * image + (1 - strength) * images[i]
+            if counts:                           # the network may dip slightly below 0
+                np.maximum(images[i], 0, out=images[i])
         if progress is not None:
             progress(min(start + batch_size, len(todo)), len(todo))
     if unstable:

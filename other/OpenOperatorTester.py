@@ -15,6 +15,10 @@ class OpenOperatorTester(tomviz.nodes.TransformNode):
         if not code_dir or not script.is_file():
             raise ValueError('Set "Code folder" to the tomo_recon folder of '
                              'Tomviz-HXN-Functions (operator_tester.py is next to it)')
+        if code_dir not in sys.path:
+            sys.path.insert(0, code_dir)
+        import scan_ids
+        scan_ids.restore(inputs)
         data = next(iter(inputs.values()))
         # The window deletes this copy once it has loaded it.
         handle, path = tempfile.mkstemp(prefix='operator-tester-', suffix='.emd')

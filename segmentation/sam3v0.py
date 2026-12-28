@@ -86,7 +86,7 @@ def run_axis_inference(
     n_frames = vol_u8.shape[axis]
     vol = np.zeros(vol_u8.shape, dtype=np.uint8)
     t0 = time.time()
-    with torch.autocast("cuda", dtype=torch.bfloat16):
+    with torch.autocast("cuda", dtype=torch.float16 if _old_gpu() else torch.bfloat16):
         for i in range(n_frames):
             mask = _predict_frame(processor, make_rgb_frame(vol_u8, axis, i), text_prompt)
             sl = [slice(None)] * 3
@@ -97,15 +97,46 @@ def run_axis_inference(
     return vol
 
 
+def _old_gpu() -> bool:
+    """GPUs before 2020 only imitate bfloat16, which takes minutes per slice."""
+    return not torch.cuda.is_bf16_supported(including_emulation=False)
+
+
+def load_model(ckpt: Path) -> torch.nn.Module:
+    """SAM 3 with the weights of a released or a fine-tuned checkpoint.
+
+    build_sam3_image_model() reads only names starting with "detector.", as in the released
+    file. Checkpoints saved by the training have no such prefix; it then only prints a note,
+    and the network runs with random weights."""
+    if not Path(ckpt).is_file():
+        raise FileNotFoundError(f"SAM 3 checkpoint not found: {ckpt}")
+    state = torch.load(str(ckpt), map_location="cpu", weights_only=True, mmap=True)
+    state = state.get("model", state)
+    if any(k.startswith("detector.") for k in state):
+        state = {k[len("detector."):]: v for k, v in state.items() if k.startswith("detector.")}
+    model = build_sam3_image_model(
+        checkpoint_path=None, load_from_HF=False,
+        enable_segmentation=True, device="cuda", eval_mode=True,
+    )
+    missing = [k for k in model.load_state_dict(state, strict=False).missing_keys
+               if not k.endswith("freqs_cis")]           # calculated, not learned
+    if missing:
+        raise ValueError(f"{ckpt} does not fit this SAM 3 model: {len(missing)} weights are "
+                         f"missing, such as {missing[0]}")
+    if _old_gpu():
+        # These also have little memory. The decoder needs its full precision.
+        for weight in model.backbone.parameters():
+            weight.data = weight.data.half()
+        torch.cuda.empty_cache()
+    return model
+
+
 def run_inference_all_axes(
     ckpt: Path, vol_u8: np.ndarray, text_prompt: str, confidence: float = CONF_THRESH,
 ) -> dict[str, np.ndarray]:
     print(f"Loading model from {ckpt} ...")
     torch.backends.cuda.matmul.allow_tf32 = True
-    model = build_sam3_image_model(
-        checkpoint_path=str(ckpt), load_from_HF=False,
-        enable_segmentation=True, device="cuda", eval_mode=True,
-    )
+    model = load_model(ckpt)
     processor = Sam3Processor(model, confidence_threshold=confidence)
     print(f"  volume: {vol_u8.shape}")
     print(f"  text prompt: {text_prompt!r}")

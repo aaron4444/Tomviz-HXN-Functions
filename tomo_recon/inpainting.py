@@ -6,6 +6,7 @@ import numpy as np
 
 import fuse_modalities as F
 import fusion_common as C
+import scan_ids
 import sparse_inpainting as I
 from probe_deconvolution import estimate_noise
 
@@ -115,6 +116,7 @@ def _method(kind, p):
 
 def run(node, kind, inputs, **p):
     title = type(node).__name__
+    scan_ids.restore(inputs)
     s = Setup(inputs, p)
     check, progress = C.checker(node), C.progress_of(node)
     method = _method(kind, p)

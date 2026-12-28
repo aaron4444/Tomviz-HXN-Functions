@@ -5,6 +5,10 @@
   "description": "CuPy 3D FISTA with optional thin-slab recon around a selected slice index (default 3 slices).",
   "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/envs/Tomobar_01_2026",
   "parameters": [
+    { "name": "rotation_axis", "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration", "default": 1,
+      "options": [{ "Array Y (vertical axis, TIFF-loaded stack)": 0 }, { "Array X (tomviz convention)": 1 }] },
     { "name": "use_slab", "label": "Use thin slab (faster)", "type": "bool", "default": true },
     { "name": "slice_index", "label": "Center slice (-1 = middle)", "type": "int", "default": -1, "minimum": -1 },
     { "name": "slab_half_width", "label": "Slab half-width (1 => 3 slices)", "type": "int", "default": 1, "minimum": 0 },

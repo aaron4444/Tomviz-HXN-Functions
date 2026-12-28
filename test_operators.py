@@ -191,6 +191,71 @@ def check_tomobar_methods():
         assert out.dtype == np.float32 and match > 0.9 and abs(brightness - 1) < 0.1, name
 
 
+def check_rotation_axis_along_y():
+    """A TIFF-loaded stack (axis along array y) must give the same result as the usual one."""
+    usual = tilt_series()
+    turned = Dataset({n: np.asfortranarray(usual.scalars(n).transpose(1, 0, 2))
+                      for n in usual.scalars_names}, usual.active_name)
+    turned.tilt_angles, turned.spacing = usual.tilt_angles, usual.spacing
+    for name, order in (('NormalizeProjections', (1, 0, 2)), ('tomobar_slab2', (2, 0, 1))):
+        a = run(name, usual).active_scalars
+        b = run(name, turned, rotation_axis=0).active_scalars
+        assert np.allclose(a.transpose(order), b, atol=1e-3 * np.abs(a).max()), name
+
+
+def check_transforms_of_other_size():
+    """Saved shifts must not be applied to images of another size."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = str(Path(tmp) / 'transforms.npy')
+        run('AlignTomographyStack', tilt_series(), save_transforms=path)
+        run('ResampleSavedTransforms', tilt_series(), transforms_file=path)
+        try:
+            run('ResampleSavedTransforms', tilt_series(size=80), transforms_file=path)
+            raise AssertionError('transforms of another size were accepted')
+        except ValueError as exc:
+            assert 'pixels' in str(exc)
+
+
+def check_transpose():
+    """Pixel sizes move with their axes; the tilt angles go when the frames do."""
+    data = tilt_series()
+    data.spacing = (10., 20., 1.)
+    out = run('transpose', data, axes='[1,0,2]')
+    assert tuple(out.spacing) == (20., 10., 1.) and len(out.tilt_angles) == len(data.tilt_angles)
+    out = run('transpose', data, axes='[2,1,0]')
+    assert tuple(out.spacing) == (1., 20., 10.) and out.tilt_angles is None
+
+
+def check_counts_stay_positive():
+    """Interpolation must not make negative counts: later steps would then not clip either."""
+    data = tilt_series()
+    data.active_scalars = np.asfortranarray(np.float32(data.active_scalars > 1))
+    assert run('MLLStageFix', data, scaling_Z=1.03).active_scalars.min() >= 0
+
+
+def check_sam_checkpoint():
+    """setup_operators must offer the checkpoint that is there."""
+    sys.path.insert(0, str(OPERATORS.parent))
+    from setup_operators import sam_checkpoint
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        assert sam_checkpoint(folder).name == 'sam3.pt'
+        (folder / 'tuned.pt').touch()
+        assert sam_checkpoint(folder).name == 'tuned.pt'
+        (folder / 'sam3.pt').touch()
+        assert sam_checkpoint(folder).name == 'sam3.pt'
+
+
+def check_array_names():
+    """The only array of a TIFF file has no element name; it is still the map."""
+    import fusion_common as C
+    a = np.zeros((2, 2, 2), np.float32)
+    names = lambda *n, **k: C.element_names(Dataset({i: a for i in n}, n[0]), k.get('pick'))
+    assert names('Tiff Scalars', 'Phase_on_maps') == ['Tiff Scalars']
+    assert names('Tiff Scalars', pick=['Tiff Scalars']) == ['Tiff Scalars']
+    assert names('Cu_K', 'total_cnt', 'other') == ['Cu_K']
+
+
 def deconvolution_inputs():
     """Sharp squares blurred by a known, off-center probe on a finer grid, with noise."""
     rng = np.random.default_rng(0)
@@ -209,6 +274,37 @@ def deconvolution_inputs():
     probe.scan_ids = np.array([9, 7])
     probe.spacing = (1., 1., 1.)
     return truth, noisy, {'volume': maps, 'probe': probe}
+
+
+def check_scan_ids():
+    """Frames are matched by the scan IDs in Tomviz's file."""
+    import tempfile
+    import h5py
+    import scan_ids
+
+    def series(ids, angles):
+        data = Dataset({'a': np.zeros((2, 2, len(ids)), np.float32, order='F')}, 'a')
+        data.tilt_angles = None if angles is None else np.array(angles, float)
+        return data
+
+    ids = {'volume': [7, 8, 9], 'probe': [9, 7, 5]}
+    with tempfile.TemporaryDirectory() as folder:
+        path = str(Path(folder) / 'shim.tvh5')
+        state = {'pipeline': {
+            'nodes': [{'id': 1, 'outputPorts': {p: {'dataRef': {'path': '/data/1/' + p}}
+                                                for p in ids}}, {'id': 2}],
+            'links': [{'from': {'node': 1, 'port': p}, 'to': {'node': 2, 'port': p}}
+                      for p in ids]}}
+        with h5py.File(path, 'w') as f:
+            f['tomviz_state'] = np.frombuffer(json.dumps(state).encode(), np.uint8)
+            for p, v in ids.items():
+                f['data/1/%s/scan_ids' % p] = np.array(v, np.int32)
+        inputs = {p: series(v, None) for p, v in ids.items()}
+        scan_ids.restore(inputs, path)
+        assert scan_ids.by_id(list(inputs.values())) == [(0, 1), (2, 0)]
+        other = {'volume': series([1, 2], None)}          # as many IDs as frames, or none
+        scan_ids.restore(other, path)
+        assert other['volume'].scan_ids is None
 
 
 def check_probe_deconvolution():
@@ -417,6 +513,10 @@ def check_inpainting():
     print('  error: local mean %s, no guide %s, guided %s' % tuple(
         np.round(e, 2) for e in (mean, alone, guided)))
     assert guided[0] < 0.8 * mean[0] and guided[1] < mean[1] and guided[0] < alone[0]
+    # More frames than the patterns are learned from.
+    many = [np.tile(a, r) for a, r in ((maps, (1, 2, 1, 1)), (keep, (2, 1, 1)))]
+    some = inpaint(*many, sweeps=8)
+    assert some.shape == many[0].shape and np.isfinite(some).all()
     # A regular scan and a very sparse one: patterns must not be invented in the gaps.
     for fraction, pattern in ((.5, 2), (.25, 2), (.04, 0)):
         m = np.stack([sampling_mask(noisy.shape[2:], fraction, pattern, k) for k in range(4)])
@@ -519,6 +619,22 @@ def check_inputs_link():
         spec = json.loads(file.read_text(encoding='utf-8'))
         for port in spec.get('inputs', []):
             assert port['type'] == 'ImageData', '%s: %s' % (file.name, port)
+
+
+def check_no_lattice():
+    """A sample without a particle lattice must say so."""
+    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    import particle_lattice
+    block = np.zeros((40, 40, 40), np.float32)
+    block[8:32, 8:32, 8:32] = 1
+    noise = np.random.default_rng(0).random((64, 64, 64)).astype(np.float32)
+    for volume in (block, noise):
+        try:
+            found = particle_lattice.measure_spacing(volume, (10., 10., 10.), 40., 70.)
+        except ValueError as e:
+            assert 'No particle lattice' in str(e), e
+        else:
+            raise AssertionError('a lattice of %g where there is none' % found)
 
 
 def check_segmentation():
@@ -879,9 +995,13 @@ def main():
                 failed.append('cancel ' + name)
     for check in (check_gpu_projector, check_as_wide_as_angles, check_nonfinite_pixels,
                   check_voxel_spacing, check_stage_scale, check_tomobar_methods,
+                  check_rotation_axis_along_y, check_transforms_of_other_size,
+                  check_transpose, check_counts_stay_positive,
+                  check_sam_checkpoint, check_array_names,
+                  check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

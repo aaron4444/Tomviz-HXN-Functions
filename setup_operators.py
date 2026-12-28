@@ -98,6 +98,13 @@ def fix_dll_path(env):
 BEAMLINE_PFITRE = '/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE-main'
 
 
+def sam_checkpoint(folder):
+    """The checkpoint in the folder: sam3.pt, or the newest other .pt file, such as a fine-tuned one."""
+    default = folder / 'sam3.pt'
+    others = sorted(folder.glob('*.pt'), key=lambda p: p.stat().st_mtime)
+    return default if default.is_file() or not others else others[-1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -123,7 +130,7 @@ def main():
     defaults['model_dir'] = ROOT / 'weights' / 'fusion'          # comes with the repository
     if args.weights_dir:
         weights = args.weights_dir.absolute()
-        defaults['ckpt'] = weights / 'sam3' / 'sam3.pt'
+        defaults['ckpt'] = sam_checkpoint(weights / 'sam3')
         defaults['weights_file'] = weights / 'pfitre' / 'ckpt_PFITRE.pth'
         code_paths[BEAMLINE_PFITRE + '/ckpt_PFITRE.pth'] = defaults['weights_file']
     for name in ('nafnet', 'scunet'):

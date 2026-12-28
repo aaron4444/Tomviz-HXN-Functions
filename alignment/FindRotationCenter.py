@@ -136,6 +136,7 @@ class FindRotationCenter(tomviz.nodes.TransformNode):
              background='0', nonnegative=True, replace_nonfinite=True,
              code_dir='', diagnostics_png=''):
         frc = _load(code_dir, 'find_rotation_center')
+        _load(code_dir, 'scan_ids').restore(inputs)
         key, ds = _first_input(inputs)
         stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
         bg = 'edge' if str(background).strip().lower() == 'edge' else float(background)

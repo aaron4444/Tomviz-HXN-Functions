@@ -1,9 +1,13 @@
 {
   "name": "pfitre_stack",
   "label": "3.6 Reconstruction: PFITRE, slice by slice",
-  "description": "PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. The rotation axis must be along array x. Leave first and last slice at 0 and -1 for the whole dataset.",
+  "description": "PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. Leave first and last slice at 0 and -1 for the whole dataset.",
   "tomviz_pipeline_env": "/nsls2/data/hxn/legacy/home/home/amichelson/PFITRE_NewBranch/.pixi/envs/default",
   "parameters": [
+    { "name": "rotation_axis", "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration", "default": 1,
+      "options": [{ "Array Y (vertical axis, TIFF-loaded stack)": 0 }, { "Array X (tomviz convention)": 1 }] },
     {"name":"shift", "label":"Center shift (px)", "type": "double", "default":0, "minimum": -10000, "maximum": 10000},
     { "name": "start", "label": "First slice (0 = first in the dataset)", "type": "int", "default": 0, "minimum": 0, "maximum": 100000 },
     { "name": "stop", "label": "Last slice, included (-1 = last in the dataset)", "type": "int", "default": -1, "minimum": -1, "maximum": 100000 },

@@ -54,6 +54,8 @@ class NAFNetRestore(tomviz.nodes.TransformNode):
                   batch_size=4, tile=512, nafnet_dir='', weights_dir='', code_dir=''):
         import torch
         _add_path(code_dir, 'Code')
+        import scan_ids
+        scan_ids.restore(inputs)
         from image_restoration import restore
 
         name, width, encoder, middle, decoder, local = MODELS[int(model)]

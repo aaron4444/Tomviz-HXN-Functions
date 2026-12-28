@@ -29,8 +29,10 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
         num = 10,
         iter = 5,
         rho = 300.0,
+        rotation_axis = 1,      # 1: along array x; 0: along array y (TIFF-loaded stack)
     ):
-        slices = dataset.active_scalars.shape[0]
+        along_y = int(rotation_axis) == 0
+        slices = dataset.active_scalars.shape[1 if along_y else 0]
         slice_index = slices // 2 if int(slice_index) < 0 else int(slice_index)
         if slice_index >= slices:
             raise ValueError('Slice %d is outside the dataset, which has slices 0 to %d.'
@@ -108,7 +110,7 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
 
         #transpose data to [angle, detx, dety]
         print(data.shape)
-        data_pfitre = np.transpose(data, (2, 0, 1))  # (detY, angles, detX)
+        data_pfitre = np.transpose(data, (2, 1, 0) if along_y else (2, 0, 1))  # (angles, slices, width)
         print('rotated data')
     
         #recp = pfitre_stack(data_pfitre[:,:,:], angles_rad,Model)
@@ -122,6 +124,6 @@ class PFITREStackCenters(tomviz.operators.CancelableOperator):
         recp = np.array(recp)[:, ::-1, :].copy()   # same depth direction as the other reconstructions
         print(recp.shape)
         if dataset.spacing is not None:                  # (centers, depth, width)
-            dataset.spacing = (dataset.spacing[1],) * 3
+            dataset.spacing = (dataset.spacing[0 if along_y else 1],) * 3
         dataset.tilt_angles = None                       # no longer a tilt series
         dataset.active_scalars = recp

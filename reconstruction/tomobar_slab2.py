@@ -69,6 +69,7 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         center_rot_offset=0.0,
         save_every=0,
         save_dir="",
+        rotation_axis=1,        # 1: along array x; 0: along array y (TIFF-loaded stack)
     ):
         print('trying to load stuff')
         import numpy as np
@@ -86,6 +87,8 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         # Standardize to (angles, detY, detX)
         # The GPU projector and regularizer read float32; float64 input gives all NaN.
         data = _to_angles_first(data, angles_deg).astype(np.float32)
+        if int(rotation_axis) == 0:
+            data = data.transpose(0, 2, 1)       # rows run along the rotation axis
 
         if remove_nans:
             data = np.nan_to_num(data, nan=0.0, posinf=0.0, neginf=0.0)
@@ -167,7 +170,11 @@ class TomobarFista(tomviz.operators.CancelableOperator):
                 methodsIR_CuPy.prox_regul = regularise
 
         # Output: if slab mode, result is a smaller volume (only those detY slices).
-        dataset.active_scalars = np.ascontiguousarray(cp.asnumpy(rec))
+        rec = cp.asnumpy(rec)                            # (slices, depth, width)
+        if int(rotation_axis) == 0:                      # slices -> y, width -> x, depth -> z
+            rec = rec.transpose(2, 0, 1)
+        dataset.active_scalars = np.ascontiguousarray(rec)
         dataset.tilt_angles = None                       # no longer a tilt series
-        if dataset.spacing is not None:                  # (slices, depth, width)
-            dataset.spacing = (dataset.spacing[0], dataset.spacing[1], dataset.spacing[1])
+        if dataset.spacing is not None:                  # depth is as fine as the width
+            sx, sy = dataset.spacing[:2]
+            dataset.spacing = (sx, sy, sx if int(rotation_axis) == 0 else sy)

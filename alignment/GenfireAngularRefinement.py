@@ -321,6 +321,7 @@ class GenfireAngularRefinement(tomviz.nodes.TransformNode):
              threads=2, code_dir='', save_report='', align_all_channels=True):
         rec = _load(code_dir, 'recon_tomo_tv_tilted')
         atn = _load(code_dir, 'align_tomography_normalized')
+        importlib.import_module('scan_ids').restore(inputs)
         channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, INTERPS)
         use_gpu = {'auto': 'auto', 'cpu': False, 'gpu': True}[_choice(device, DEVICES)]

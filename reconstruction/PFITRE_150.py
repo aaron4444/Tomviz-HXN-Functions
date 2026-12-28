@@ -29,8 +29,10 @@ class PFITREStack(tomviz.operators.CancelableOperator):
         shift=0,
         rho=300.0,
         slice_index=None,       # never had an effect; saved pipelines may still pass it
+        rotation_axis=1,        # 1: along array x; 0: along array y (TIFF-loaded stack)
     ):
-        slices = dataset.active_scalars.shape[0]
+        along_y = int(rotation_axis) == 0
+        slices = dataset.active_scalars.shape[1 if along_y else 0]
         first = int(start)
         last = slices - 1 if int(stop) < 0 else min(int(stop), slices - 1)
         if not 0 <= first <= last:
@@ -99,14 +101,17 @@ class PFITREStack(tomviz.operators.CancelableOperator):
 
         #transpose data to [angle, detx, dety]
         print(data.shape)
-        data_pfitre = np.transpose(data, (2, 0, 1))  # (detY, angles, detX)
+        data_pfitre = np.transpose(data, (2, 1, 0) if along_y else (2, 0, 1))  # (angles, slices, width)
         print('rotated data')
         self.progress.maximum = (last - first + 1) * int(num)
         self.progress.value = 0
         recp = pfitre_stack(data_pfitre[:, first:last + 1, :], angles_rad, Model)
         recp = recp[:, ::-1, :].copy()   # PFITRE's depth runs opposite to the other reconstructions
         print(recp.shape)
-        if dataset.spacing is not None:                  # (slices, depth, width)
-            dataset.spacing = (dataset.spacing[0], dataset.spacing[1], dataset.spacing[1])
+        if along_y:                                      # slices -> y, width -> x, depth -> z
+            recp = np.ascontiguousarray(recp.transpose(2, 0, 1))
+        if dataset.spacing is not None:                  # depth is as fine as the width
+            sx, sy = dataset.spacing[:2]
+            dataset.spacing = (sx, sy, sx if along_y else sy)
         dataset.tilt_angles = None                       # no longer a tilt series
         dataset.active_scalars = recp

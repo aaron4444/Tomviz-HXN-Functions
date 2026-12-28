@@ -33,17 +33,11 @@ def _inputs(inputs):
     return maps, probe, __import__('fusion_common').amplitude_name(probe)
 
 
-def _pairs(maps, probe, probe_name):
+def _pairs(maps, probe):
     """(map frame, probe frame) of every scan present in both."""
-    n, m = maps.active_scalars.shape[2], probe.scalars(probe_name).shape[2]
-    a, b = maps.scan_ids, probe.scan_ids
-    if a is None or b is None or len(a) != n or len(b) != m:
-        return __import__('fusion_common').match_probe(maps, probe)
-    where = {int(s): i for i, s in enumerate(b)}
-    pairs = [(i, where[int(s)]) for i, s in enumerate(a) if int(s) in where]
-    if not pairs:
-        raise ValueError('The maps and the probe have no scan IDs in common')
-    return pairs
+    import scan_ids                # in the code folder, which _load() has made known
+    scan_ids.restore({'volume': maps, 'probe': probe})
+    return scan_ids.by_id([maps, probe]) or __import__('fusion_common').match_probe(maps, probe)
 
 
 def _settings(P, maps, probe, probe_pixel_size, kernel_size, center_probe, upsampling):
@@ -76,7 +70,7 @@ class ProbeDeconvolution(tomviz.nodes.TransformNode):
         P = _load(code_dir, 'probe_deconvolution')
         method = _choice(method, P.METHODS)
         maps, probe, probe_name = _inputs(inputs)
-        pairs = _pairs(maps, probe, probe_name)
+        pairs = _pairs(maps, probe)
         mine, theirs = [p[0] for p in pairs], [p[1] for p in pairs]
         if len(pairs) < maps.active_scalars.shape[2]:
             print('ProbeDeconvolution: %d maps without a probe are left out'
@@ -129,7 +123,7 @@ def preview(action, inputs, parameters, controls, show, check):
     p = dict(parameters)
     P = _load(p.get('code_dir'), 'probe_deconvolution')
     maps, probe, probe_name = _inputs(inputs)
-    pairs = _pairs(maps, probe, probe_name)
+    pairs = _pairs(maps, probe)
     index = int(controls.get('frame', -1))
     frame = len(pairs) // 2 if index < 0 else min(index, len(pairs) - 1)
     mine, theirs = pairs[frame]

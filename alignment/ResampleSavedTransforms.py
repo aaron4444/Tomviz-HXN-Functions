@@ -5,6 +5,7 @@ is performed. Run it on the original, unaligned data, not on an aligned stack.
 Tomviz stores the tilt series as (x, y, tilt); the alignment code uses (tilt, y, x).
 """
 import importlib
+import json
 import os
 import sys
 
@@ -106,6 +107,7 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
              normalization_target='mean', replace_nonfinite=True,
              threads=2, code_dir='', align_all_channels=True):
         atn = _load_module(code_dir)
+        importlib.import_module('scan_ids').restore(inputs)
         channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, INTERPS)
         if not transforms_file or not os.path.isfile(transforms_file):
@@ -123,6 +125,14 @@ class ResampleSavedTransforms(tomviz.nodes.TransformNode):
                              'projections (expected (%d, 3, 3)). They must come '
                              'from this exact original stack.'
                              % (transforms.shape, len(stack), len(stack)))
+        # Shifts are in pixels: images of another size need other shifts.
+        report = os.path.splitext(transforms_file)[0] + '_report.json'
+        if os.path.isfile(report):
+            with open(report) as f:
+                shape = json.load(f).get('frame_shape')
+            if shape and tuple(shape) != stack.shape[1:]:
+                raise ValueError('The transforms were made on projections of %d x %d pixels, but '
+                                 'these have %d x %d' % (*shape, *stack.shape[1:]))
         aligned, info = atn.resample_aligned_stack(
             stack, transforms, interpolation=interpolation,
             clip_nonnegative=channels.clip_is_safe(stack, clip_nonnegative),

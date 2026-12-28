@@ -134,6 +134,7 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
              threads=2, code_dir='', save_transforms='',
              align_all_channels=True):
         atn = _load_module(code_dir)
+        importlib.import_module('scan_ids').restore(inputs)
         channels = importlib.import_module('tomviz_channels')
         method = _choice(method, METHODS)
         strategy = _choice(translation_strategy, STRATEGIES)
@@ -144,6 +145,8 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             atn.cv2.setNumThreads(int(threads))
 
         key, ds = _first_input(inputs)
+        # The json accepts ImageData, not only TiltSeries: Tomviz labels the output of older
+        # operators ImageData, and silently skips this one if it asks for TiltSeries.
         if getattr(ds, 'tilt_angles', None) is None:
             raise ValueError('Expected a tilt series, but this data has no tilt angles')
         self.progress.maximum = 3
@@ -197,7 +200,8 @@ class AlignTomographyStack(tomviz.nodes.TransformNode):
             if not path.lower().endswith('.npy'):
                 path += '.npy'
             np.save(path, info['transforms'])
-            report = dict(method=method, translation_strategy=strategy,
+            report = dict(frame_shape=stack.shape[1:], method=method,
+                          translation_strategy=strategy,
                           interpolation=interpolation, events=info['events'],
                           translation_jumps=info['translation_jumps'],
                           correction_xy=corr, metrics=metrics,

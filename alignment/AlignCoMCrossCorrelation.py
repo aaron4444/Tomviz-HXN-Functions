@@ -204,6 +204,7 @@ class AlignCoMCrossCorrelation(tomviz.nodes.TransformNode):
              replace_nonfinite=True, threads=2, code_dir='',
              save_transforms='', align_all_channels=True):
         atn = _load(code_dir, 'align_tomography_normalized')
+        importlib.import_module('scan_ids').restore(inputs)
         channels = importlib.import_module('tomviz_channels')
         interpolation = _choice(interpolation, ['linear', 'cubic', 'spline5'])
         if atn.cv2 is not None:

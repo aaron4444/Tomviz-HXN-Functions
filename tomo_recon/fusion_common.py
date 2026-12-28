@@ -11,13 +11,13 @@ _NOT_ELEMENTS = re.compile(r'haadf|adf|dark.?field|phase|ampl|total|sum|bkg|back
 
 
 def element_names(data, selected, any_name=False):
-    """Selected element maps. any_name: EDS maps can be called anything, such as "Au"."""
-    names = [n for n in data.scalars_names if not _NOT_ELEMENTS.search(n)] if any_name else \
-        F.element_names(data.scalars_names)
-    if not names and len(data.scalars_names) == 1:       # a TIFF: "Tiff Scalars"
-        names = list(data.scalars_names)
-    if not names and 'Tiff Scalars' in data.scalars_names:   # the same, after a 2D fusion
-        names = ['Tiff Scalars']
+    """Selected element maps. any_name: EDS maps can be called anything, such as "Au".
+
+    Without any emission line (Cu_K, ...) names do not tell either: Tomviz calls the only
+    array of a TIFF file "Tiff Scalars"."""
+    lines = F.element_names(data.scalars_names)
+    names = [n for n in data.scalars_names if not _NOT_ELEMENTS.search(n)] \
+        if any_name or not lines else lines
     if selected:
         names = [n for n in names if n in selected]
     if not names:

@@ -1,9 +1,13 @@
 {
   "name": "NormalizeProjections",
   "label": "1.1 Pre-processing: Normalize Projections (background to 0, scale 0-1)",
-  "description": "Per projection, subtract the background (median of the top and bottom edge rows), clip negatives to 0, then divide the whole stack by one global percentile so it lies in about 0..1. Use before ToMoBAR or other iterative reconstructions.",
+  "description": "Per projection, subtract the background (median of the edges on both sides of the sample, across the rotation axis), clip negatives to 0, then divide the whole stack by one global percentile so it lies in about 0..1. Use before ToMoBAR or other iterative reconstructions.",
   "parameters": [
-    { "name": "edge_rows", "label": "Background edge rows (top and bottom)", "type": "int", "default": 15, "minimum": 1 },
+    { "name": "rotation_axis", "label": "Rotation axis lies along",
+      "description": "Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.",
+      "type": "enumeration", "default": 1,
+      "options": [{ "Array Y (vertical axis, TIFF-loaded stack)": 0 }, { "Array X (tomviz convention)": 1 }] },
+    { "name": "edge_rows", "label": "Background width at both sides (px)", "type": "int", "default": 15, "minimum": 1 },
     { "name": "clip_negative", "label": "Clip negatives to 0", "type": "bool", "default": true },
     { "name": "scale_percentile", "label": "Scale percentile (maps to 1.0)", "type": "double", "default": 99.9, "minimum": 50.0, "maximum": 100.0, "precision": 2 }
   ],

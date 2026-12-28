@@ -139,6 +139,7 @@ class FindRotationAxis(tomviz.nodes.TransformNode):
              transforms_file='', mask_margin=2.0, replace_nonfinite=True,
              code_dir='', output_dir=''):
         wf = _load(code_dir, 'tomography_workflow')
+        _load(code_dir, 'scan_ids').restore(inputs)
         key, ds = _first_input(inputs)
         stack, angles = _tilt_series(ds, replace_nonfinite, rotation_axis)
         rows = [int(t) for t in str(calibration_rows).replace(',', ' ').split()] or None

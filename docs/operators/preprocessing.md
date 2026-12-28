@@ -5,8 +5,8 @@ This category contains 12 operator(s).
 :::{class} NormalizeProjections
 __1.1 Pre-processing: Normalize Projections (background to 0, scale 0-1)__
 
-Per projection, subtract the background (median of the top and bottom edge rows), clip negatives to 0, then divide the whole stack by one global percentile so it lies in about 0..1. Use before ToMoBAR or other iterative reconstructions.
-:::{method} transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9)
+Per projection, subtract the background (median of the edges on both sides of the sample, across the rotation axis), clip negatives to 0, then divide the whole stack by one global percentile so it lies in about 0..1. Use before ToMoBAR or other iterative reconstructions.
+:::{method} transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9, rotation_axis=1)
 :::
 How to use
 : Run before ToMoBAR and PFITRE, which need positive input near 0 to 1, and before center-of-mass alignment of a phase whose mean was subtracted. The background is read at the top and bottom edge of each image, so those rows must be empty. It warns when much of the signal lies below the background.
@@ -15,7 +15,14 @@ Inputs
 : - __volume__ (*volume*)
 
 Parameters
-: - __edge_rows__ (*int*) - Background edge rows (top and bottom)
+: - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
+
+    - default: `1`
+    - options:
+      - `0` - Array Y (vertical axis, TIFF-loaded stack)
+      - `1` - Array X (tomviz convention)
+
+: - __edge_rows__ (*int*) - Background width at both sides (px)
 
     - default: `15`
     - minimum: `1`

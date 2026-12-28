@@ -189,7 +189,14 @@ def measure_spacing(volume, voxel, low, high):
     """Cell edge of a simple cubic lattice from the strongest crystal in k-space."""
     s = K.Spectrum(volume, voxel, (low + high) / 2)
     domains, _, _ = K.find_domains(s, 'simple cubic', 0, (low, high), count=1)
-    return float(np.mean(domains[0]['cell']))
+    # The search always returns its best guess. Simulated lattices score above 4, also with
+    # as much noise as signal; noise and smooth shapes below 1.6. The edges of a block can
+    # score high, but with a cell outside the range.
+    cell = np.mean(domains[0]['cell']) if domains else 0
+    if not domains or domains[0]['score'] < 2 or not 0.95 * low <= cell <= 1.05 * high:
+        raise ValueError('No particle lattice was found with a spacing between %g and %g. Change '
+                         'the smallest and largest spacing, or enter the spacing.' % (low, high))
+    return float(cell)
 
 
 def local_lattice(x, a, near=26):

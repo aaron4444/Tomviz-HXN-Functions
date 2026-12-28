@@ -113,7 +113,7 @@ By hand:
    | In WEIGHTS | Files | From |
    |---|---|---|
    | `pfitre/` | `ckpt_PFITRE.pth` | [PFITRE README](https://github.com/chonghangzhao/PFITRE) |
-   | `sam3/` | `sam3.pt` | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
+   | `sam3/` | `sam3.pt`, or a fine-tuned checkpoint (`.pt`) | [facebook/sam3](https://huggingface.co/facebook/sam3) (access must be granted) |
    | `nafnet/` | `NAFNet-SIDD-width64.pth` and the other SIDD and GoPro models | [NAFNet README](https://github.com/megvii-research/NAFNet) |
    | `scunet/` | `scunet_gray_15.pth`, `_25`, `_50`, `scunet_color_real_psnr.pth` | [KAIR release](https://github.com/cszn/KAIR/releases/tag/v1.0) |
    | none needed | `weights/fusion/fusion_diffusion.pth` | comes with this repository, trained on simulated maps. To train it again, run `python tomo_recon/fusion_diffusion.py --out weights/fusion` in the `pfitre` environment (the weights used here took about 4 hours in total, on one GPU) |
@@ -174,8 +174,7 @@ above after editing an original.
   - Operators with a **Rotation axis lies along** setting default to **Array X**.
     If the axis is along y, as in a TIFF stack with a vertical axis, set it to
     **Array Y** in every one.
-  - `tomobar_slab2` always assumes array x. Run **Transpose Data** `[1,0,2]` first
-    only if the axis is along y.
+  - A wrong axis gives no error, only a wrong result.
 - **A complete run from raw maps**, as used for the AuAg samples: Clean Tilt Series (1.2b), MLL
   Stage Scaling Fix (2.2), Pre-alignment (2.3),
   Refine by Projection Matching (2.9), then 3.1 with "Accelerated SIRT" and the

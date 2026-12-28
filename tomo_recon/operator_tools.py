@@ -1,6 +1,8 @@
 """Small helpers for operators: arrays in and out of Tomviz, and cancel."""
 import numpy as np
 
+import scan_ids
+
 
 class Canceled(Exception):
     """Raised inside a calculation when the user cancels."""
@@ -35,6 +37,7 @@ def tilt_angles(data):
 
 def new_series(data, arrays, keep=None):
     """Tilt series like data with other arrays, and only the tilts in keep."""
+    scan_ids.restore({'volume': data})
     out = data.empty_copy()
     keep = slice(None) if keep is None else np.asarray(keep)
     for name, array in arrays.items():

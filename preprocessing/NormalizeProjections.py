@@ -1,9 +1,11 @@
-def transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9):
+def transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9,
+              rotation_axis=1):
     """Make a tilt series non-negative and normalized for iterative
     reconstruction (ToMoBAR, SIRT, ...).
 
     1. Per projection: subtract the background level, the median of the
-       top and bottom `edge_rows` rows (assumed empty).
+       `edge_rows` pixels at both sides of the sample, across the rotation
+       axis (assumed empty).
     2. Optionally clip what is left below 0 (background noise) to 0.
     3. Divide every projection by ONE global value, the `scale_percentile`
        percentile of the whole stack, so relative intensities between
@@ -16,9 +18,12 @@ def transform(dataset, edge_rows=15, clip_negative=True, scale_percentile=99.9):
         raise RuntimeError("Expected a 3D tilt series")
     data = np.asarray(data, dtype=np.float32)
 
-    # Tomviz tilt series are (x, y, tilt): background strips are y-edges.
-    n = int(max(1, min(edge_rows, data.shape[1] // 4)))
-    strips = np.concatenate([data[:, :n, :], data[:, -n:, :]], axis=1)
+    # Tomviz tilt series are (x, y, tilt). The sample may reach the ends of the rotation
+    # axis, so the background strips are the other two edges: y, or x if the axis is y.
+    across = 1 if int(rotation_axis) == 1 else 0
+    sides = np.moveaxis(data, across, 0)
+    n = int(max(1, min(edge_rows, len(sides) // 4)))
+    strips = np.concatenate([sides[:n], sides[-n:]])
     strips = np.where(np.isfinite(strips), strips, np.nan)
     if np.isnan(strips).all(axis=(0, 1)).any():
         raise RuntimeError("A projection has no finite background pixels")

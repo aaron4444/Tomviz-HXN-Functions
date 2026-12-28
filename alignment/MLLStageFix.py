@@ -51,6 +51,8 @@ def rescale_stack(array, factors, scan_axis=1, order=3):
             np.asarray(moved[:, :, i], dtype=np.float64), matrix=[1.0, 1.0 / f],
             offset=[0.0, c_in - c_out / f], output_shape=(rows, width),
             order=order, mode="constant", cval=0.0)
+    if moved.size and np.nanmin(moved) >= 0:
+        np.maximum(out, 0, out=out)          # interpolation overshoot; counts have no negatives
     return np.asfortranarray(np.moveaxis(out, 1, scan_axis))
 
 

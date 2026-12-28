@@ -64,6 +64,8 @@ class SinogramMetrics(tomviz.nodes.TransformNode):
     def transform(self, inputs, rotation_axis=1, edge_margin=10, sigma=1.0, code_dir='',
                   save_report=''):
         atn = _load_module(code_dir)
+        import scan_ids                # in the code folder, which _load_module() has made known
+        scan_ids.restore(inputs)
         key, ds = _first_input(inputs)
         if getattr(ds, 'tilt_angles', None) is None:
             raise ValueError('Expected a tilt series, but this data has no tilt angles')

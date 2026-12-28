@@ -6,6 +6,7 @@ import numpy as np
 import fuse_modalities as F
 import fusion_common as C
 import probe_deconvolution as P
+import scan_ids
 import sparse_inpainting as I
 
 
@@ -29,19 +30,15 @@ class Setup:
         if phase:
             self.amplitude = C.amplitude_name(self.probe)
         self.names = C.element_names(self.maps, selected, not phase)
+        scan_ids.restore(inputs)
         self.pairs = self._pairs()
 
     def _pairs(self):
         """Frame numbers in every input, of what was recorded together."""
         data = [d for d in (self.maps, self.image, self.probe) if d is not None]
         counts = [d.active_scalars.shape[2] for d in data]
-        ids = [d.scan_ids for d in data]
-        if all(s is not None and len(s) == n for s, n in zip(ids, counts)):
-            where = [{int(s): i for i, s in enumerate(b)} for b in ids[1:]]
-            pairs = [(i, *(w[int(s)] for w in where)) for i, s in enumerate(ids[0])
-                     if all(int(s) in w for w in where)]
-            if not pairs:
-                raise ValueError('The inputs have no scan IDs in common')
+        pairs = scan_ids.by_id(data)
+        if pairs is not None:
             return pairs
         # HAADF is often recorded at more tilts than the spectra: take the nearest.
         pairs = C.match_angles(self.maps, self.image)
