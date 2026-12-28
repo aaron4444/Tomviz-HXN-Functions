@@ -621,6 +621,32 @@ def check_inputs_link():
             assert port['type'] == 'ImageData', '%s: %s' % (file.name, port)
 
 
+def check_every_channel():
+    """A reconstruction must hold every channel, each made from its own data, or the selected."""
+    data = tilt_series(jitter=0)
+    data.set_scalars('other', np.asfortranarray(data.scalars('copy')[::-1] * 2))
+    settings = {'ReconstructTiltedTV': dict(manual_axis=True, rotation_center=31.5, n_iter=3),
+                'ReconstructRESIRE': dict(manual_axis=True, rotation_center=31.5, n_iter=10),
+                'ReconstructToMoBAR': dict(method=3, iterations=5)}
+    for name, values in settings.items():
+        out = run(name, data, **values)
+        assert out.scalars_names == data.scalars_names and out.active_name == 'intensity', name
+        first, other = out.scalars('intensity'), out.scalars('other')
+        near = 1e-3 * np.abs(other).max()       # sums on a GPU are not exactly repeatable
+        assert np.allclose(first, out.scalars('copy'), atol=near), name
+        score = np.corrcoef(first[::-1].ravel(), other.ravel())[0, 1]
+        assert score > 0.98 and 1.8 < other.sum() / first.sum() < 2.2, (name, score)
+        out = run(name, data, selected_scalars=['other'], **values)
+        assert out.scalars_names == ['other'] and out.active_name == 'other', name
+        assert np.allclose(out.scalars('other'), other, atol=near), name
+    try:
+        run(name, data, selected_scalars=['missing'], **values)
+    except ValueError as e:
+        assert 'missing' in str(e), e
+    else:
+        raise AssertionError('a channel that is not there was accepted')
+
+
 def check_no_lattice():
     """A sample without a particle lattice must say so."""
     sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
@@ -1001,7 +1027,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()

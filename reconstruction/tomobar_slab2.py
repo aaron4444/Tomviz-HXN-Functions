@@ -18,9 +18,10 @@ def _to_angles_first(data, angles_deg):
         raise ValueError("No axis of the data %s matches the %d tilt angles" % (data.shape, n_angles))
     return np.moveaxis(data, ax, 0)  # (angles, detY, detX)
 
-def _make_saver(folder, every):
+def _make_saver(folder, every, channel):
     """Writes every Nth volume as TIFF into a new time-stamped folder; None if off."""
     import os
+    import re
     import time
     every = int(every)
     if every <= 0:
@@ -29,7 +30,8 @@ def _make_saver(folder, every):
         raise ValueError('Choose a save folder for the intermediate results, or set '
                          '"Save every N iterations" to 0')
     import tifffile
-    path = os.path.join(folder.strip(), "tomobar_slab2_" + time.strftime("%Y%m%d-%H%M%S"))
+    path = os.path.join(folder.strip(), "tomobar_slab2_" + re.sub(r"[^\w.-]+", "_", channel)
+                        + time.strftime("_%Y%m%d-%H%M%S"))
     os.makedirs(path)
     print("saving every %d iteration(s) to %s" % (every, path), flush=True)
 
@@ -77,7 +79,7 @@ class TomobarFista(tomviz.operators.CancelableOperator):
         from tomobar import methodsIR_CuPy
         from tomobar.methodsIR_CuPy import RecToolsIRCuPy
 
-        save = _make_saver(save_dir, save_every)
+        save = _make_saver(save_dir, save_every, dataset.active_name)
 
         data = dataset.active_scalars
         if dataset.tilt_angles is None:

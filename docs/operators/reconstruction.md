@@ -15,6 +15,9 @@ Inputs
 : - __volume__ (*ImageData*)
 
 Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays to reconstruct. Each one is reconstructed on its own with the same settings, so the time grows with their number.
+
+
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
 
     - default: `1`
@@ -164,6 +167,9 @@ Inputs
 : - __volume__ (*ImageData*)
 
 Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays to reconstruct. Each one is reconstructed on its own with the same settings, so the time grows with their number.
+
+
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
 
     - default: `1`
@@ -385,6 +391,9 @@ Inputs
 : - __volume__ (*ImageData*)
 
 Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays to reconstruct. Each one is reconstructed on its own with the same settings, so the time grows with their number.
+
+
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
 
     - default: `1`
@@ -715,6 +724,9 @@ Inputs
 : - __volume__ (*ImageData*)
 
 Parameters
+: - __selected_scalars__ (*select_scalars*) - Arrays to reconstruct. Each one is reconstructed on its own with the same settings, so the time grows with their number.
+
+
 : - __rotation_axis__ (*enumeration*) - Rotation axis lies along. Direction of the tilt (rotation) axis in the array. A TIFF-loaded stack with a vertical axis is Array Y; tomviz's own tilt-series convention is Array X.
 
     - default: `1`

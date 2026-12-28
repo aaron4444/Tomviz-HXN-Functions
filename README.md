@@ -271,6 +271,8 @@ above after editing an original.
   before trusting fine detail, and avoid the NAFNet deblur models for measurements.
 - **All channels:** the alignment operators measure the shift on the active channel and
   apply it to every channel. Turn off "Apply to all channels" to change only the active one.
+  Reconstructions run on every channel, one after the other, with the same settings. 3.1, 3.2,
+  3.4 and 3.8 let you choose which ("Arrays to reconstruct"); before the others, use Remove Arrays.
 - **Mean-subtracted phase** sums to about zero, so center-of-mass alignment and frame-sum
   normalization cannot use it. Run Normalize Projections first.
 - **Ptychography phase and amplitude.** Normalize Projections warns when over 25% of the

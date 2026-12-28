@@ -122,7 +122,8 @@ class Canceled(Exception):
 class ReconstructRESIRE(tomviz.nodes.TransformNode):
     def transform(self, inputs, **parameters):
         try:
-            return self._run(inputs, **parameters)
+            channels = _load(parameters.get('code_dir'), 'tomviz_channels')
+            return channels.for_each_channel(self._run, inputs, **parameters)
         except Canceled:
             print('ReconstructRESIRE: canceled')
             return None
@@ -170,7 +171,7 @@ class ReconstructRESIRE(tomviz.nodes.TransformNode):
               % (int(n_iter), float(step), c, t, r,
                  'masked' if mask is not None else 'no mask'))
 
-        save = make_saver(save_dir, save_every, 'ReconstructRESIRE')
+        save = make_saver(save_dir, save_every, 'ReconstructRESIRE', ds.active_name)
         volume, info = rec.resire(
             stack, angles, n_iter=int(n_iter), step=float(step),
             positivity=bool(positivity), support_radius=float(support_radius),

@@ -1,4 +1,4 @@
-"""Channel handling shared by the alignment operators.
+"""Channel handling shared by the alignment and reconstruction operators.
 
 The transforms are measured on the active channel. These helpers apply the same
 transforms to every other channel, so all channels stay registered.
@@ -46,3 +46,30 @@ def align_other_channels(out, source, transforms, resample, view, from_stack,
         print('  same alignment applied to %d other channel(s): %s'
               % (len(done), ', '.join(done)))
     return out
+
+
+def for_each_channel(run, inputs, selected_scalars=None, **parameters):
+    """Call run({port: one channel}, **parameters) for every selected channel and put the
+    results into one dataset. Nothing selected means all of them.
+
+    Tomviz does this by itself for operators in the older style, but not for nodes."""
+    port = 'volume' if 'volume' in inputs else next(iter(inputs))
+    data = inputs[port]
+    names = [n for n in data.scalars_names if not selected_scalars or n in selected_scalars]
+    if not names:
+        raise ValueError('None of the selected arrays (%s) is in the data, which has: %s'
+                         % (', '.join(selected_scalars), ', '.join(data.scalars_names)))
+    out = None
+    for i, name in enumerate(names):
+        if len(names) > 1:
+            print('Channel %d of %d: %s' % (i + 1, len(names), name), flush=True)
+        one = data.empty_copy()
+        one.set_scalars(name, data.scalars(name))
+        one.active_name = name
+        result = run({port: one}, **parameters)['volume']
+        if out is None:
+            out = result
+        else:
+            out.set_scalars(name, result.scalars(name))
+    out.active_name = data.active_name if data.active_name in names else names[0]
+    return {'volume': out}

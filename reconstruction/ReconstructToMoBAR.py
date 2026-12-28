@@ -67,7 +67,8 @@ class Canceled(Exception):
 class ReconstructToMoBAR(tomviz.nodes.TransformNode):
     def transform(self, inputs, **parameters):
         try:
-            return self._run(inputs, **parameters)
+            channels = _load(parameters.get('code_dir'), 'tomviz_channels')
+            return channels.for_each_channel(self._run, inputs, **parameters)
         except Canceled:
             print('ReconstructToMoBAR: canceled')
             return None
@@ -81,9 +82,9 @@ class ReconstructToMoBAR(tomviz.nodes.TransformNode):
              axis_file='', rotation_center=-1.0, axis_tilt_deg=0.0, axis_reference_row=-1.0,
              pad=0, mask_radius=0.0, save_every=0, save_dir='', code_dir=''):
         T = _load(code_dir, 'tomobar_methods')
-        saver = _load(code_dir, 'intermediate').make_saver(save_dir, save_every,
-                                                           'ReconstructToMoBAR')
         ds = inputs['volume'] if 'volume' in inputs else next(iter(inputs.values()))
+        saver = _load(code_dir, 'intermediate').make_saver(save_dir, save_every,
+                                                           'ReconstructToMoBAR', ds.active_name)
         stack, angles = _tilt_series(ds, rotation_axis)
         c, t, r = _axis(stack.shape, axis_file, rotation_center, axis_tilt_deg,
                         axis_reference_row)

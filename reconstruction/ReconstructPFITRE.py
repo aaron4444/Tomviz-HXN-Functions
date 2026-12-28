@@ -343,7 +343,8 @@ class Canceled(Exception):
 class ReconstructPFITRE(tomviz.nodes.TransformNode):
     def transform(self, inputs, **parameters):
         try:
-            return self._run(inputs, **parameters)
+            channels = _load(parameters.get('code_dir'), 'tomviz_channels')
+            return channels.for_each_channel(self._run, inputs, **parameters)
         except Canceled:
             print('ReconstructPFITRE: canceled')
             return None
@@ -437,7 +438,7 @@ class ReconstructPFITRE(tomviz.nodes.TransformNode):
             raise ValueError('Network regularizer needs square axial slices')
 
         saver = _load(code_dir, 'intermediate').make_saver(save_dir, save_every,
-                                                           'ReconstructPFITRE')
+                                                           'ReconstructPFITRE', ds.active_name)
         save = None if saver is None else \
             (lambda k, x, z: saver(k, x if which == 'x' else z))
         x, z, history = pfitre_admm(

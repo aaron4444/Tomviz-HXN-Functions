@@ -1,5 +1,6 @@
 """Save intermediate volumes of an iterative reconstruction."""
 import os
+import re
 import time
 
 import numpy as np
@@ -26,12 +27,14 @@ class IntermediateSaver:
                          np.asarray(volume, dtype=np.float32))
 
 
-def make_saver(folder, every, name):
-    """None if saving is off (every = 0)."""
+def make_saver(folder, every, name, channel=''):
+    """None if saving is off (every = 0). channel becomes part of the folder name."""
     if int(every) <= 0:
         return None
     folder = (folder or '').strip()
     if not folder:
         raise ValueError('Choose a save folder for the intermediate results, or set '
                          '"Save every N iterations" to 0')
+    if channel:
+        name += '_' + re.sub(r'[^\w.-]+', '_', channel)
     return IntermediateSaver(folder, every, name)

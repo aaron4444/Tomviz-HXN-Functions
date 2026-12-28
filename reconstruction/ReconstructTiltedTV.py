@@ -124,7 +124,8 @@ class Canceled(Exception):
 class ReconstructTiltedTV(tomviz.nodes.TransformNode):
     def transform(self, inputs, **parameters):
         try:
-            return self._run(inputs, **parameters)
+            channels = _load(parameters.get('code_dir'), 'tomviz_channels')
+            return channels.for_each_channel(self._run, inputs, **parameters)
         except Canceled:
             print('ReconstructTiltedTV: canceled')
             return None
@@ -174,7 +175,7 @@ class ReconstructTiltedTV(tomviz.nodes.TransformNode):
               '%s' % (algorithm.upper(), int(n_iter), c, t, r,
                       'masked' if mask is not None else 'no mask'))
 
-        save = make_saver(save_dir, save_every, 'ReconstructTiltedTV')
+        save = make_saver(save_dir, save_every, 'ReconstructTiltedTV', ds.active_name)
         if algorithm == 'accelerated sirt':
             if use_gpu is False:
                 raise ValueError('Accelerated SIRT needs the GPU')
