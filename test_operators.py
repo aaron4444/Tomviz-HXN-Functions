@@ -759,6 +759,118 @@ def check_fast_segmentation():
             print('  %s, %s: %d images' % (name, action, len(shown)))
 
 
+def check_paint_window():
+    """Paint in the window with the mouse, without showing it, and use its result in the operator."""
+    os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+    import paint_window as Q
+    from PySide6.QtTest import QTest
+    truth = np.zeros((48, 60, 54), bool)
+    for c in ((12, 15, 14), (34, 20, 30), (20, 44, 38), (36, 46, 14)):
+        truth |= sum((g - q) ** 2 for g, q in zip(np.mgrid[:48, :60, :54], c)) < 49
+    noise = np.random.default_rng(0).normal(size=truth.shape)
+    data = Dataset({'Cu': np.asfortranarray((20 + 100 * truth + 15 * noise).astype(np.float32))}, 'Cu')
+    data.spacing = (10., 10., 10.)
+    app = Q.W.QApplication.instance() or Q.W.QApplication([])
+    window = Q.PaintWindow(Q.Session(data.active_scalars, 14, 10.))
+    window.show()
+
+    def settle(done=lambda: not window.wait.isActive() and not window.worker.busy):
+        end = time.time() + 60
+        for _ in range(2):
+            while not done() and time.time() < end:
+                app.processEvents()
+                time.sleep(0.005)
+            app.processEvents()
+        assert done(), window.message.text()
+
+    def paint(view, row, a, b):
+        def at(u, v):
+            zoom, x0, y0 = view.layout_()
+            return Q.QtCore.QPoint(round(x0 + (u + .5) * zoom), round(y0 - (v + .5) * zoom))
+        window.pick(row)
+        QTest.mousePress(view, Q.Qt.LeftButton, pos=at(*a))
+        QTest.mouseMove(view, at(*b))
+        QTest.mouseRelease(view, Q.Qt.LeftButton, pos=at(*b))
+    settle()
+    assert window.session.forest is None and 'two classes' in window.message.text()
+    xy, xz, yz = window.views
+    window.brush.setValue(3)
+    window.go({2: 14})
+    paint(xy, 1, (10, 15), (14, 15))                       # in the first ball
+    painted = window.session.painted
+    assert set(np.unique(painted)) == {0, 2} and painted[10:15, 15, 14].all()
+    assert not painted[:, :, :14].any() and truth[painted == 2].all()
+    paint(xy, 0, (20, 3), (30, 30))
+    settle()
+    assert len(window.planes) == 3, window.message.text()
+    # The other two planes show the same voxels.
+    window.go({1: 44, 0: 34})
+    paint(xz, 0, (30, 5), (40, 5))
+    assert (painted[30:41, 44, 5] == 1).all()
+    paint(yz, 0, (30, 50), (40, 50))
+    assert (painted[34, 30:41, 50] == 1).all()
+    settle()
+    # Correct it at the borders of one ball: a stroke inside the edge, and one outside.
+    window.brush.setValue(1)
+    window.go({2: 30})
+    for row, r in ((1, 5), (0, 9)):
+        for a, b in (((-r, -2), (-r, 2)), ((r, -2), (r, 2)), ((-2, r), (2, r)), ((-2, -r), (2, -r))):
+            paint(xy, row, (34 + a[0], 20 + a[1]), (34 + b[0], 20 + b[1]))
+    assert truth[painted == 2].all() and not truth[painted == 1].any()
+    window.brush.setValue(3)
+    before = painted.copy()
+    window.add_class()
+    window.ball.setChecked(True)
+    paint(yz, 2, (20, 30), (20, 30))
+    assert (painted[33:36, 20, 30] == 3).all() and not (painted[30:32] == 3).any()
+    window.undo()
+    assert np.array_equal(painted, before)
+    settle()
+    window.segment()
+    settle(lambda: window.full is not None)
+    score = 2 * ((window.full[0] == 2) & truth).sum() / ((window.full[0] == 2).sum() + truth.sum())
+    print('  painted: dice %.3f' % score)
+    assert score > 0.93
+    whole = window.full[0]
+    window.go_to_doubt()
+    for axis in range(3):                                   # the quick planes are the same
+        assert np.array_equal(window.session.plane(window.session.forest, axis, 20, lambda: None)[0],
+                              np.take(whole, 20, axis))
+    with tempfile.TemporaryDirectory() as tmp:
+        saved, other = str(Path(tmp) / 'session.npz'), str(Path(tmp) / 'other.npz')
+        window.session.save(saved)
+        window.start.setCurrentIndex(1)
+        settle()
+        assert window.session.forest is not None and window.start_labels.max() == 2
+        window.open_session(saved)
+        settle()
+        assert window.start.currentIndex() == 0 and np.array_equal(window.session.painted, before)
+        window.used = True
+        window.close()
+        run = lambda d=data, **v: _node('PaintSegmentation', {'volume': d}, object_size=140., **v)
+        out = run(open_window=False, session_file=saved)
+        assert np.array_equal(out.scalars('Class'), whole) and out.scalars('Object number').max() == 4
+        assert np.array_equal(out.scalars('Painted labels'), before)
+        # Through the real window, which takes its first result and closes.
+        os.environ['PAINT_WINDOW_TEST'] = '1'
+        try:
+            again = run(session_file=saved, save_session=other)
+            assert np.array_equal(again.scalars('Class'), whole) and Path(other).is_file()
+            fresh = run(start=1)
+            assert fresh.scalars('Object number').max() == 4
+            kept = run(out_with(out, 'Cu'))                 # the painted labels came along
+            assert np.array_equal(kept.scalars('Painted labels'), before)
+        finally:
+            del os.environ['PAINT_WINDOW_TEST']
+        assert run(context=CanceledAfter(8)) is None
+        for values in (dict(open_window=False), dict(session_file='nowhere.npz')):
+            try:
+                run(**values)
+                raise AssertionError('accepted %s' % values)
+            except ValueError:
+                pass
+
+
 def out_with(data, active):
     data.active_name = active
     return data
@@ -1289,7 +1401,8 @@ def main():
 
 
 if __name__ == '__main__':
-    special = {'diffusion': check_diffusion, 'dolce': check_dolce, 'segment': check_fast_segmentation}
+    special = {'diffusion': check_diffusion, 'dolce': check_dolce, 'segment': check_fast_segmentation,
+               'paint': check_paint_window}
     if len(sys.argv) == 2 and sys.argv[1] in special:
         sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
         special[sys.argv[1]]()

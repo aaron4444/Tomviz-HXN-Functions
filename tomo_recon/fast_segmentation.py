@@ -263,11 +263,12 @@ class Forest:
         self.arrays = dict(feature=feature, threshold=threshold, children=children, share=share)
 
     @classmethod
-    def train(cls, x, y, trees=60, depth=14, seed=0):
+    def train(cls, x, y, trees=60, depth=14, seed=0, weights=None):
         from sklearn.ensemble import RandomForestClassifier
         f = RandomForestClassifier(trees, max_depth=depth, min_samples_leaf=5, n_jobs=-1,
-                                   random_state=seed, class_weight='balanced',
-                                   oob_score=False).fit(x, y)
+                                   random_state=seed, oob_score=False,
+                                   class_weight='balanced' if weights is None else None
+                                   ).fit(x, y, weights)
         n = max(e.tree_.node_count for e in f.estimators_)
         feature = np.zeros((trees, n), np.int64)
         threshold = np.full((trees, n), np.inf, np.float32)
@@ -327,11 +328,16 @@ class Forest:
         return out
 
 
-def train_forest(t, labels, size, samples=30000, trees=60, seed=0, check=_nothing):
+def train_forest(t, labels, size, samples=30000, trees=60, seed=0, check=_nothing, painted=None):
     """labels: 0 = not labeled, other numbers are classes. Draws the same number of voxels
-    from each class, spread over the volume."""
+    from each class, spread over the volume. painted: labels made by hand (same numbers), which
+    replace the others, clear contradicting ones nearby, and count three times as much."""
     rng = np.random.default_rng(seed)
     labels = np.asarray(labels)
+    by_hand = None
+    if painted is not None:
+        by_hand = np.asarray(painted) > 0
+        labels = _with_painted(labels, painted, size)
     classes, counts = np.unique(labels[labels > 0], return_counts=True)
     if len(classes) < 2:
         raise ValueError('The training labels need at least two classes, such as 1 = background '
@@ -339,11 +345,20 @@ def train_forest(t, labels, size, samples=30000, trees=60, seed=0, check=_nothin
     if len(classes) > 20:
         raise ValueError('%d different training labels: these look like object numbers, not '
                          'classes' % len(classes))
-    chosen = []
+    chosen, weights = [], []
     for c in classes:
-        where = np.flatnonzero(labels == c)
-        chosen.append(rng.choice(where, min(samples, len(where)), replace=False))
-    chosen = np.sort(np.concatenate(chosen))
+        groups = [labels == c]
+        if by_hand is not None:
+            groups = [groups[0] & ~by_hand, groups[0] & by_hand]
+        found = [(np.flatnonzero(g), share) for g, share in zip(groups, (1, 3))]
+        for where, share in ((w, s) for w, s in found if len(w)):
+            some = rng.choice(where, min(samples, len(where)), replace=False)
+            chosen.append(some)
+            whole = sum(s for w, s in found if len(w))
+            weights.append(np.full(len(some), share / whole / len(some)))
+    chosen, weights = np.concatenate(chosen), np.concatenate(weights)
+    order = np.argsort(chosen)
+    chosen, weights = chosen[order], weights[order] * len(order) / len(classes)
     where = np.stack(np.unravel_index(chosen, labels.shape), 1)
     y = labels.ravel()[chosen]
     x = np.zeros((len(y), 5 * len(SCALES) + len(SCALES) + 1), np.float32)
@@ -354,7 +369,44 @@ def train_forest(t, labels, size, samples=30000, trees=60, seed=0, check=_nothin
         if here.any():
             p = [torch.as_tensor(where[here, i] - s.start, device=t.device) for i, s in enumerate(outer)]
             x[here] = features(t[outer], size)[:, p[0], p[1], p[2]].T.cpu().numpy()
-    return Forest.train(x, y, trees, seed=seed), dict(zip(classes.tolist(), counts.tolist()))
+    forest = Forest.train(x, y, trees, seed=seed, weights=None if by_hand is None else weights)
+    return forest, dict(zip(classes.tolist(), counts.tolist()))
+
+
+def _with_painted(labels, painted, size):
+    """Labels in which the painted ones come first."""
+    painted, labels = np.asarray(painted), np.array(labels)
+    for c in np.unique(painted[painted > 0]):
+        where = np.argwhere(painted == c)
+        reach = int(np.ceil(size / 2))
+        box = tuple(slice(max(0, a - reach), b + reach + 1) for a, b in zip(where.min(0), where.max(0)))
+        near = ndi.distance_transform_edt(painted[box] != c) <= size / 2
+        part = labels[box]
+        part[near & (part != c)] = 0
+    return np.where(painted > 0, painted, labels).astype(np.uint8)
+
+
+def apply_to_plane(forest, t, size, axis, index, check=_nothing):
+    """As apply_forest for one plane, using its surroundings: (classes, a, b)."""
+    halo = int(3 * max(0.5, SCALES[-1] * size)) + 2
+    low = max(0, index - halo)
+    slab = t.narrow(axis, low, min(t.shape[axis], index + halo + 1) - low)
+    shape = [n for i, n in enumerate(t.shape) if i != axis]
+    out = np.zeros([len(forest.classes)] + shape, np.float32)
+    edge = 256
+    for a in range(0, shape[0], edge):
+        for b in range(0, shape[1], edge):
+            check()
+            outer, inner = [], []
+            for start, n in ((a, shape[0]), (b, shape[1])):
+                first = max(0, start - halo)
+                outer.append(slice(first, min(n, start + edge + halo)))
+                inner.append(slice(start - first, min(n, start + edge) - first))
+            outer.insert(axis, slice(None))
+            x = features(slab[tuple(outer)], size).select(axis + 1, index - low)[(slice(None), *inner)]
+            out[:, a:a + edge, b:b + edge] = forest.predict(x.flatten(1)).view(
+                (-1,) + x.shape[1:]).cpu().numpy()
+    return out
 
 
 def apply_forest(forest, t, size, check=_nothing, progress=_nothing):

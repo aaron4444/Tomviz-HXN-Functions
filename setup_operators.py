@@ -73,6 +73,7 @@ OPERATORS = {
         'BondOrder': 'tomobar',
         'FastSAMSegmentation': 'segment',
         'RandomForestSegmentation': 'segment',
+        'PaintSegmentation': 'segment',
     },
     'other': {
         'SinogramMetrics': None,

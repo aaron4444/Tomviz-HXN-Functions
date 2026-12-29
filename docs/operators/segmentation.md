@@ -1,6 +1,6 @@
 # Segmentation
 
-This category contains 7 operator(s).
+This category contains 8 operator(s).
 
 :::{class} mask_above_threshold
 __4.1 Segmentation: Mask Above Threshold__
@@ -595,6 +595,86 @@ Implementation
 : - **Python script:** `RandomForestSegmentation.py`
 
 : - **JSON descriptor:** `RandomForestSegmentation.json`
+
+: - **Runs in:** `segment`
+
+:::
+:::{class} PaintSegmentation
+__4.9b Segmentation: Paint and Train (like Weka)__
+
+Opens a window in which you paint classes on slices in three directions. A random forest with 3D features learns from it and shows its result after every stroke. "Use in Tomviz" in that window brings the segmented volume back; this operator waits until then.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __object_size__ (*double*) - Object size (nm). About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered.
+
+    - default: `0.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - precision: 2 decimal places
+
+: - __start__ (*enumeration*) - Start from. A threshold gives a first result to correct by painting. It can be changed in the window.
+
+    - default: `0`
+    - options:
+      - `0` - Nothing: only what I paint
+      - `1` - Local threshold (Otsu in small cubes)
+      - `2` - One threshold (Otsu)
+
+: - __dark_objects__ (*bool*) - Objects are darker than their surroundings. For pores, or phase with the opposite sign.
+
+    - default: `False`
+
+: - __session_file__ (*file*) - Continue a saved session (.npz). Painted labels, settings and forest, saved before. On data of another size only the forest and the settings are used.
+
+    - default: `""`
+
+: - __open_window__ (*bool*) - Open the window. Untick to apply the forest of the saved session without the window, for example to other samples.
+
+    - default: `True`
+
+: - __save_session__ (*save_file*) - Save the session (.npz, optional). Saved when you press "Use in Tomviz".
+
+    - default: `""`
+
+: - __object_class__ (*int*) - Class to number (0 = the highest). With more than two classes: the one whose objects are counted.
+
+    - default: `0`
+    - minimum: `0`
+    - maximum: `255`
+
+: - __split__ (*bool*) - Split touching objects. Divides connected objects at the object size. Turn off for wires and networks.
+
+    - default: `True`
+
+: - __smallest__ (*double*) - Smallest object (share of the usual volume). Smaller specks are removed. 1 is a sphere of the object size.
+
+    - default: `0.15`
+    - minimum: `0`
+    - maximum: `10`
+    - step: `0.05`
+    - precision: 2 decimal places
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - arrays "Class" (1 is background), "Object number" (of one class; 0 is the rest), "Certainty" (share of the trees), "Painted labels" and the input array. With "Painted labels" in the data, the window starts from them
+
+: - __session__ - optional .npz file with the painted labels, the settings and the forest
+
+Implementation
+
+: - **Python script:** `PaintSegmentation.py`
+
+: - **JSON descriptor:** `PaintSegmentation.json`
 
 : - **Runs in:** `segment`
 

@@ -30,7 +30,7 @@ simulated data. Linux and macOS were not tested with this branch.
 | Nothing, but much faster with `tomobar` | Tilted SART/SIRT + TV, RESIRE, Fuse XRF, Phase and Probe, Fuse EDS with HAADF, Sparse Inpainting |
 | `tomobar` environment, NVIDIA GPU | Align Tomography Stack, Projection Matching, Probe Deconvolution, Self-absorption, ToMoBAR (3.3 and 3.8), 3D Fusion (3.9a, 3.9b), Separate Particles, Lattice Peaks, Bond Order q4/q6, Operator Tester, Tomography Assistant |
 | `pfitre` environment, NVIDIA GPU | PFITRE (3 operators; PFITRE code and weights), DOLCE (its code and weights), Diffusion Inpainting (weights included), BRISQUE Score |
-| `segment` environment, NVIDIA GPU | Random Forest (nothing else needed), FastSAM (weights, downloaded by `install.py`) |
+| `segment` environment, NVIDIA GPU | Random Forest and Paint and Train (nothing else needed), FastSAM (weights, downloaded by `install.py`) |
 | `sam`, `nafnet` or `scunet` environment | SAM 3, NAFNet, SCUNet (each needs its code or weights) |
 
 Good to know in Tomviz 3.1.1:
@@ -47,7 +47,7 @@ Good to know in Tomviz 3.1.1:
 | `preprocessing/` | Normalization, denoising (NAFNet, SCUNet), deconvolution, fusion, inpainting, transpose |
 | `alignment/` | Stage correction, projection alignment, rotation center and axis |
 | `reconstruction/` | Tilted TV, RESIRE, ToMoBAR, PFITRE, DOLCE |
-| `segmentation/` | Particle separation, random forest, FastSAM, lattice peaks and domains, SAM 3, threshold mask |
+| `segmentation/` | Particle separation, painting window (like Weka), random forest, FastSAM, lattice peaks and domains, SAM 3, threshold mask |
 | `other/` | BRISQUE and sinogram quality scores, operator tester, assistant |
 | `tomo_recon/` | Python modules the operators import |
 | `docs/` | Reference of all operators and their parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. `make_docs.py` writes it from the `.json` files |

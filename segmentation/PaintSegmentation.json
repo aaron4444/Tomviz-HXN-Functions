@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "name": "PaintSegmentation",
+  "label": "4.9b Segmentation: Paint and Train (like Weka)",
+  "description": "Opens a window in which you paint classes on slices in three directions. A random forest with 3D features learns from it and shows its result after every stroke. \"Use in Tomviz\" in that window brings the segmented volume back; this operator waits until then.",
+  "supportsCancel": true,
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "object_size",
+      "label": "Object size (nm)",
+      "type": "double",
+      "default": 0.0,
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "precision": 2,
+      "description": "About how wide one object is: the diameter of a particle, the width of a wire. In the unit of the voxels, normally nm. Must be entered."
+    },
+    {
+      "name": "start",
+      "label": "Start from",
+      "type": "enumeration",
+      "default": 0,
+      "options": [
+        {
+          "Nothing: only what I paint": 0
+        },
+        {
+          "Local threshold (Otsu in small cubes)": 1
+        },
+        {
+          "One threshold (Otsu)": 2
+        }
+      ],
+      "description": "A threshold gives a first result to correct by painting. It can be changed in the window."
+    },
+    {
+      "name": "dark_objects",
+      "label": "Objects are darker than their surroundings",
+      "type": "bool",
+      "default": false,
+      "description": "For pores, or phase with the opposite sign."
+    },
+    {
+      "name": "session_file",
+      "label": "Continue a saved session (.npz)",
+      "type": "file",
+      "default": "",
+      "description": "Painted labels, settings and forest, saved before. On data of another size only the forest and the settings are used."
+    },
+    {
+      "name": "open_window",
+      "label": "Open the window",
+      "type": "bool",
+      "default": true,
+      "description": "Untick to apply the forest of the saved session without the window, for example to other samples."
+    },
+    {
+      "name": "save_session",
+      "label": "Save the session (.npz, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "Saved when you press \"Use in Tomviz\"."
+    },
+    {
+      "name": "object_class",
+      "label": "Class to number (0 = the highest)",
+      "type": "int",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "description": "With more than two classes: the one whose objects are counted."
+    },
+    {
+      "name": "split",
+      "label": "Split touching objects",
+      "type": "bool",
+      "default": true,
+      "description": "Divides connected objects at the object size. Turn off for wires and networks."
+    },
+    {
+      "name": "smallest",
+      "label": "Smallest object (share of the usual volume)",
+      "type": "double",
+      "default": 0.15,
+      "minimum": 0,
+      "maximum": 10,
+      "precision": 2,
+      "description": "Smaller specks are removed. 1 is a sphere of the object size.",
+      "step": 0.05
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ]
+}
