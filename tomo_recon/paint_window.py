@@ -29,8 +29,115 @@ COLORS = ((0, 114, 178), (230, 159, 0), (0, 158, 115), (204, 121, 167), (240, 22
 NAMES = ('Background', 'Object', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Class 7', 'Class 8')
 # Axis through the slices, axis to the right, axis up.
 PLANES = ((2, 0, 1), (1, 0, 2), (0, 1, 2))
+MOST_TILT = 45.0
 STARTS = (('nothing: only what I paint', None), ('local threshold (Otsu in small cubes)', 'local'),
           ('one threshold (Otsu)', 'global'), ('my own level', 'level'))
+
+
+# ---- the lattice around a place ----------------------------------------------------------
+
+def lattice_peaks(picture, place, size, width, most=10):
+    """The strongest Fourier peaks of the data in a ball of the given width around a place, for
+    planes that are 1 to 2.2 object widths apart. Returns the wave vectors (n, 3) in 1/voxel, how
+    many times each stands above the others of its length, and the phase of each at the place."""
+    from scipy.fft import fftn
+    half = int(np.ceil(width / 2))
+    n = 2 * max(half + 1, min(2 * half, 72))            # finer steps between the waves
+    place = np.round(place).astype(int)
+    grid = [np.arange(-half, half + 1) + p for p in place]
+    box = np.ix_(*[np.clip(g, 0, s - 1) for g, s in zip(grid, picture.shape)])
+    inside = [((g >= 0) & (g < s)).astype(np.float32) for g, s in zip(grid, picture.shape)]
+    x = np.arange(-half, half + 1, dtype=np.float32) ** 2
+    r = np.sqrt(x[:, None, None] + x[:, None] + x)
+    # Falls smoothly to 0 at the edge of the ball, and nothing outside of it counts.
+    weight = np.where(r < width / 2, np.cos(np.pi * r / width) ** 2, 0).astype(np.float32)
+    weight = weight * inside[0][:, None, None] * inside[1][:, None] * inside[2]
+    data = picture[box].astype(np.float32)
+    data = (data - (data * weight).sum() / max(weight.sum(), 1e-9)) * weight
+    f = np.zeros((n,) * 3, np.float32)
+    f[:2 * half + 1, :2 * half + 1, :2 * half + 1] = data
+    f = fftn(np.roll(f, (-half,) * 3, (0, 1, 2)), workers=-1)
+    strength = np.abs(f)
+    q = np.fft.fftfreq(n)
+    length = np.sqrt(q[:, None, None] ** 2 + q[:, None] ** 2 + q ** 2)
+    ring = np.nonzero((length > 1 / (2.2 * size)) & (length < min(0.45, 1 / size)))
+    left, length = strength[ring], length[ring]
+    if not len(left) or left.max() <= 0:
+        return np.zeros((0, 3)), np.zeros(0), np.zeros(0)
+    # Smooth data has weaker short waves, so a peak is compared with waves of its own length.
+    edges = np.quantile(length, np.linspace(0, 1, 7))
+    group = np.clip(np.searchsorted(edges, length) - 1, 0, 5)
+    level = np.array([np.median(left[group == g]) if (group == g).any() else 1 for g in range(6)])
+    left = left / np.maximum(level[group], 1e-9)
+    waves = np.stack([q[i] for i in ring], 1)
+    vectors, heights, phases = [], [], []
+    around = np.stack(np.meshgrid(*[(-1, 0, 1)] * 3, indexing='ij'), -1).reshape(-1, 3)
+    while len(vectors) < most and left.max() > 0:
+        k = int(left.argmax())
+        top, height = np.array([int(axis[k]) for axis in ring]), left[k]
+        for _ in range(4):                      # up to the top, if this is the side of a peak
+            near = (top + around) % n
+            best = near[strength[tuple(near.T)].argmax()]
+            if (best == top).all():
+                break
+            top = best
+        for peak in (waves[k], q[top]):
+            for sign in (1, -1):
+                left[((waves - sign * peak) ** 2).sum(1) < (2 / width) ** 2] = 0
+        if not (best == top).all() or not 1 / (2.4 * size) < np.linalg.norm(q[top]) < 0.5:
+            continue                            # it belongs to something outside of the ring
+        # The top between the steps, from the three points along each axis.
+        shift = np.zeros(3)
+        for axis in range(3):
+            step = np.eye(3, dtype=int)[axis]
+            low, high, mid = (np.log(strength[tuple((top + d * step) % n)] + 1e-12) for d in (-1, 1, 0))
+            shift[axis] = 0.5 * (low - high) / min(low - 2 * mid + high, -1e-9)
+        vectors.append(q[top] + np.clip(shift, -0.5, 0.5) / n)
+        heights.append(height)
+        phases.append(np.angle(f[tuple(top)]))
+    return np.array(vectors).reshape(-1, 3), np.array(heights), np.array(phases)
+
+
+def lattice_view(picture, place, size, width, matrix, limit=MOST_TILT, least=5.0, partner=3.5):
+    """Turns the views onto the lattice planes around a place, as little as possible from matrix.
+    Returns (matrix, place on the planes, distances of the planes in voxels, how many times the
+    clearest of them stands above the noise), or None."""
+    from itertools import combinations, permutations, product
+    from scipy.spatial.transform import Rotation
+    vectors, heights, phases = lattice_peaks(picture, place, size, width)
+    good = heights >= partner
+    vectors, heights, phases = vectors[good], heights[good], phases[good]
+    if not len(vectors) or heights.max() < least:
+        return None
+    normals = vectors / np.linalg.norm(vectors, axis=1)[:, None]
+    # Three sets of planes at about right angles, else two, else the strongest one.
+    for count in (3, 2, 1):
+        sets = [c for c in combinations(range(len(normals)), count)
+                if np.abs(normals[list(c)] @ normals[list(c)].T - np.eye(count)).max() < 0.15
+                and heights[list(c)].max() >= least]
+        if sets:
+            break
+    chosen = list(max(sets, key=lambda c: heights[list(c)].sum()))
+    best = None
+    for axes in permutations(range(3), count):
+        for signs in product((1, -1), repeat=count):
+            wanted, now = np.array(signs)[:, None] * normals[chosen], matrix[:, list(axes)].T
+            turn = Rotation.align_vectors(wanted, now, heights[chosen])[0].as_matrix()
+            if ((now @ turn.T) * wanted).sum(1).min() < 0.95:
+                continue                        # a mirror image, which no turn can reach
+            turn = turn @ matrix
+            angles = np.abs(Rotation.from_matrix(turn).as_euler('xyz', degrees=True)).max()
+            if angles <= limit:
+                amount = Rotation.from_matrix(turn @ matrix.T).magnitude()
+                if best is None or amount < best[0]:
+                    best = amount, turn
+    if best is None:
+        return None
+    # A wave has its maximum where 2 pi q x + phase = 0: the planes through the particles.
+    move = np.linalg.lstsq(vectors[chosen], -phases[chosen] / (2 * np.pi), rcond=None)[0]
+    move *= min(1, 2 * size / max(np.linalg.norm(move), 1e-9))
+    place = np.clip(np.round(place) + move, 0, np.array(picture.shape) - 1)
+    return best[1], place, 1 / np.linalg.norm(vectors[chosen], axis=1), heights[chosen].max()
 
 
 # ---- calculation, without the window --------------------------------------------------
@@ -48,6 +155,7 @@ class Session:
         self.names = list(NAMES[:2])
         self.start, self.factor, self.level = None, 1.0, self.brightness(0.4)
         self.forest = None
+        self.tilt = (0.0, 0.0, 0.0)          # of the three views together, degrees about X, Y and Z
         self._start = (None, None)
 
     def brightness(self, share):
@@ -85,6 +193,20 @@ class Session:
     def plane(self, forest, axis, index, check):
         return self.decide(forest, self.G.apply_to_plane(forest, self.t, self.size, axis, index, check))
 
+    def tilted_planes(self, forest, planes, check):
+        """As plane, for voxels on tilted planes: a list of arrays of flat indices, -1 = outside."""
+        inside = [p >= 0 for p in planes]
+        flat = np.concatenate([p[i] for p, i in zip(planes, inside)])
+        found = self.decide(forest, self.G.apply_to_voxels(forest, self.t, self.size, flat, check))
+        out, first = [], 0
+        for p, i in zip(planes, inside):
+            classes, certainty = np.zeros(p.shape, np.uint8), np.ones(p.shape, np.float32)
+            last = first + int(i.sum())
+            classes[i], certainty[i] = (a[first:last] for a in found)
+            out.append((classes, certainty))
+            first = last
+        return out
+
     def everything(self, forest, check, progress):
         return self.decide(forest, self.G.apply_forest(forest, self.t, self.size, check, progress))
 
@@ -97,7 +219,8 @@ class Session:
 
     def settings(self):
         return dict(size=self.size * self.spacing, names=self.names, start=self.start,
-                    factor=self.factor, level=self.level, dark=self.dark)
+                    factor=self.factor, level=self.level, dark=self.dark,
+                    tilt=self.tilt)
 
     def save(self, path, **more):
         arrays = dict(painted=self.painted, settings=json.dumps(self.settings()), **more)
@@ -121,6 +244,7 @@ class Session:
         except KeyError:
             self.forest = None
         fits = painted.shape == self.volume.shape
+        self.tilt = tuple(float(a) for a in s.get('tilt', (0, 0, 0))) if fits else (0.0, 0.0, 0.0)
         self.painted = painted.astype(np.uint8) if fits else np.zeros(self.volume.shape, np.uint8)
         return fits
 
@@ -197,7 +321,9 @@ class Worker(QtCore.QObject):
 
 class SliceView(W.QWidget):
     """One plane of the volume. Left button paints, right button moves the picture, the wheel
-    changes the slice, Ctrl + wheel zooms, Shift + click moves the other planes here."""
+    changes the slice, Ctrl + wheel zooms, Shift + click moves the other planes here.
+    Ctrl + drag turns the picture, which tilts the other two planes. Shift + drag sets the
+    window in which a lattice is searched."""
     stroke = QtCore.Signal()
     moved = QtCore.Signal()
     large = QtCore.Signal(object)
@@ -206,11 +332,13 @@ class SliceView(W.QWidget):
         super().__init__()
         self.window_, (self.axis, self.right, self.up) = window, plane
         self.zoom, self.center, self.drag, self.last, self.mouse = None, None, None, None, None
+        self.turning, self.ringing, self._gray = None, False, (None, None)
         self.setMinimumSize(180, 160)
         self.setMouseTracking(True)
         self.setCursor(Qt.CrossCursor)
 
-    # Geometry: voxel (u, v) is drawn with u to the right and v up.
+    # Geometry: voxel (u, v) is drawn with u to the right and v up. A tilted plane also has
+    # places below 0 and above the size of the volume.
     def sizes(self):
         shape = self.window_.session.volume.shape
         return shape[self.right], shape[self.up]
@@ -226,14 +354,45 @@ class SliceView(W.QWidget):
         return (position.x() - x0) / zoom, (y0 - position.y()) / zoom
 
     def cut(self, volume):
-        """This slice of a volume as a picture: rows from the top."""
-        return np.take(volume, self.window_.place[self.axis], self.axis).T[::-1]
+        """This slice of a volume as a picture: rows from the top. 0 outside of the volume."""
+        return self.window_.take(volume, self.axis).T[::-1]
+
+    def gray(self):
+        """The data on this plane; between the voxels where it is tilted."""
+        w = self.window_
+        if not w.tilted:
+            return np.ascontiguousarray(self.cut(w.session.picture)).astype(np.float32)
+        key = w.key(self.axis)
+        if self._gray[0] != key:
+            from scipy.ndimage import map_coordinates
+            self._gray = (key, map_coordinates(w.session.picture, w.points(self.axis)[0],
+                                               np.float32, order=1).T[::-1])
+        return self._gray[1]
+
+    def angle(self, position, pivot):
+        return np.degrees(np.arctan2(pivot[1] - position.y(), position.x() - pivot[0]))
+
+    def begin_turn(self, position):
+        """Turn around the crossing lines, or around the middle where the whole slice is shown."""
+        w = self.window_
+        zoom, x0, y0 = self.layout_()
+        at = w.spot() if self.center else w.middle
+        pivot = (x0 + (at[self.right] + 0.5) * zoom, y0 - (at[self.up] + 0.5) * zoom)
+        self.turning = (w.matrix(), pivot, self.angle(position, pivot))
+
+    def turn(self, position):
+        matrix, pivot, first = self.turning
+        a = np.radians(self.angle(position, pivot) - first)
+        m = np.eye(3)
+        m[self.right, self.right] = m[self.up, self.up] = np.cos(a)
+        m[self.right, self.up], m[self.up, self.right] = -np.sin(a), np.sin(a)
+        self.window_.set_matrix(matrix @ m.T)
 
     def paintEvent(self, _):
         w = self.window_
         p = QtGui.QPainter(self)
         p.fillRect(self.rect(), QtGui.QColor(24, 24, 24))
-        gray = np.ascontiguousarray(self.cut(w.session.picture)).astype(np.float32)
+        gray = self.gray()
         low, high = w.contrast()
         gray = np.clip((gray - low) * (255 / max(1, high - low)), 0, 255)
         image = np.repeat(gray[..., None], 3, 2)
@@ -254,7 +413,8 @@ class SliceView(W.QWidget):
         image = np.ascontiguousarray(image.astype(np.uint8))
         nv, nu = image.shape[:2]
         zoom, x0, y0 = self.layout_()
-        target = QtCore.QRectF(x0, y0 - nv * zoom, nu * zoom, nv * zoom)
+        mu, mv = w.margin[self.right], w.margin[self.up]
+        target = QtCore.QRectF(x0 - mu * zoom, y0 - (nv - mv) * zoom, nu * zoom, nv * zoom)
         p.drawImage(target, QtGui.QImage(image.data, nu, nv, 3 * nu, QtGui.QImage.Format_RGB888))
         # Where the other two planes are.
         p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 70), 1))
@@ -262,14 +422,18 @@ class SliceView(W.QWidget):
         y = y0 - (w.place[self.up] + 0.5) * zoom
         p.drawLine(QtCore.QPointF(x, target.top()), QtCore.QPointF(x, target.bottom()))
         p.drawLine(QtCore.QPointF(target.left(), y), QtCore.QPointF(target.right(), y))
-        if self.mouse is not None:
+        if w.show_window.isChecked():
+            r = w.window_size.value() / w.session.spacing / 2 * zoom
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 190), 1.2, Qt.DashLine))
+            p.drawEllipse(QtCore.QPointF(x, y), r, r)
+        if self.mouse is not None and not self.ringing:
             color = QtGui.QColor(*COLORS[w.current - 1]) if w.current else QtGui.QColor(255, 255, 255)
             p.setPen(QtGui.QPen(color, 1.5))
             r = w.brush.value() / 2 * zoom
             p.drawEllipse(self.mouse, r, r)
         p.setPen(QtGui.QColor(255, 255, 255))
-        p.drawText(8, 18, '%s%s   %s = %d of %d' % (
-            'XYZ'[self.right], 'XYZ'[self.up], 'XYZ'[self.axis], w.place[self.axis],
+        p.drawText(8, 18, '%s%s%s   %s = %d of %d' % (
+            'XYZ'[self.right], 'XYZ'[self.up], ' tilted' if w.tilted else '', 'XYZ'[self.axis], w.place[self.axis],
             w.session.volume.shape[self.axis] - 1))
 
     @staticmethod
@@ -283,7 +447,10 @@ class SliceView(W.QWidget):
         position = event.position()
         if event.button() == Qt.LeftButton and event.modifiers() & Qt.ShiftModifier:
             u, v = self.voxel(position)
-            self.window_.go({self.right: int(u), self.up: int(v)})
+            self.window_.go({self.right: int(np.floor(u)), self.up: int(np.floor(v))})
+            self.ringing = True
+        elif event.button() == Qt.LeftButton and event.modifiers() & Qt.ControlModifier:
+            self.begin_turn(position)
         elif event.button() == Qt.LeftButton:
             self.window_.begin_stroke()
             self.last = self.voxel(position)
@@ -297,6 +464,15 @@ class SliceView(W.QWidget):
             here = self.voxel(self.mouse)
             self.window_.paint(self, self.last, here)
             self.last = here
+        elif self.turning:
+            self.turn(self.mouse)
+        elif self.ringing:
+            u, v = self.voxel(self.mouse)
+            place = self.window_.place
+            r = np.hypot(u - place[self.right] - 0.5, v - place[self.up] - 0.5)
+            if r > 1.5:                                 # a click only moves the lines
+                self.window_.show_window.setChecked(True)
+                self.window_.window_size.setValue(2 * r * self.window_.session.spacing)
         elif self.drag:
             start, zoom, (cu, cv) = self.drag
             d = self.mouse - start
@@ -304,7 +480,7 @@ class SliceView(W.QWidget):
         self.update()
 
     def mouseReleaseEvent(self, _):
-        self.drag = None
+        self.drag, self.turning, self.ringing = None, None, False
         if self.last is not None:
             self.last = None
             self.window_.end_stroke()
@@ -341,6 +517,9 @@ class PaintWindow(W.QMainWindow):
         super().__init__()
         self.session, self.folder = session, folder
         self.place = [n // 2 for n in session.volume.shape]
+        self.focus = np.array(self.place, float)        # the same place, as a voxel of the volume
+        self.middle = (np.array(session.volume.shape) - 1) / 2
+        self.margin, self._points = [0, 0, 0], {}
         self.current, self.history, self.before = 2, [], None
         self.planes, self.full, self.start_labels = {}, None, None
         self.generation, self.asked, self.used, self.unsaved = 0, set(), False, False
@@ -375,6 +554,59 @@ class PaintWindow(W.QMainWindow):
             self.views.append(view)
             self.sliders.append(slider)
             grid.addWidget(box, *((0, 0, 2, 1) if i == 0 else (i - 1, 1, 1, 1)))
+        # All three views tilt together, so they stay at right angles to each other.
+        tilt = W.QWidget()
+        row = W.QHBoxLayout(tilt)
+        row.setContentsMargins(4, 0, 4, 0)
+        row.addWidget(W.QLabel('Tilt'))
+        self.tilts = []
+        for axis in range(3):
+            slider = W.QSlider(Qt.Horizontal, minimum=int(-10 * MOST_TILT), maximum=int(10 * MOST_TILT))
+            box = W.QDoubleSpinBox(decimals=1, minimum=-MOST_TILT, maximum=MOST_TILT, singleStep=0.5)
+            box.setSuffix('\N{DEGREE SIGN}')
+            box.setKeyboardTracking(False)
+            for control in (slider, box):
+                control.setToolTip('Turns the %s view and tilts the other two. Lattice rows along the '
+                                   'lines in one view are lattice planes in the others.'
+                                   % ('YZ', 'XZ', 'XY')[axis])
+            slider.valueChanged.connect(lambda v, a=axis: self.set_tilt({a: v / 10}))
+            box.valueChanged.connect(lambda v, a=axis: self.set_tilt({a: v}))
+            row.addWidget(W.QLabel('about ' + 'XYZ'[axis]))
+            row.addWidget(slider, 1)
+            row.addWidget(box)
+            self.tilts.append((slider, box))
+        self.level_button = W.QPushButton('No tilt (0)')
+        self.level_button.clicked.connect(lambda: self.set_tilt({0: 0, 1: 0, 2: 0}))
+        row.addWidget(self.level_button)
+        grid.addWidget(tilt, 2, 0, 1, 2)
+        lattice = W.QWidget()
+        row = W.QHBoxLayout(lattice)
+        row.setContentsMargins(4, 0, 4, 0)
+        self.lattice_button = W.QPushButton('Line up with lattice (L)')
+        self.lattice_button.setToolTip('Finds the lattice planes inside the window, and turns the '
+                                       'views onto them. Needs the object size.')
+        self.lattice_button.clicked.connect(self.line_up)
+        s = self.session
+        self.window_size = W.QDoubleSpinBox(decimals=0 if s.spacing * s.size >= 20 else 2)
+        self.window_size.setRange(5 * s.spacing, max(s.volume.shape) * s.spacing)
+        self.window_size.setSingleStep(s.size * s.spacing)
+        self.window_size.setValue(10 * s.size * s.spacing)
+        self.window_size.setKeyboardTracking(False)
+        self.window_size.setToolTip('Width of the ball around the crossing lines in which the lattice '
+                                    'is searched. Make it fit into one domain, and if possible at '
+                                    'least six particles wide.')
+        self.window_size.valueChanged.connect(self.redraw)
+        self.show_window = W.QCheckBox('Show it', checked=True)
+        self.show_window.toggled.connect(self.redraw)
+        row.addWidget(self.lattice_button)
+        row.addWidget(W.QLabel('in a window of'))
+        row.addWidget(self.window_size)
+        row.addWidget(self.show_window)
+        row.addWidget(W.QLabel('Shift + drag from the middle of a domain sets it.'))
+        row.addStretch(1)
+        grid.addWidget(lattice, 3, 0, 1, 2)
+        grid.setRowStretch(0, 1)
+        grid.setRowStretch(1, 1)
         grid.setColumnStretch(0, 3)
         grid.setColumnStretch(1, 2)
 
@@ -487,7 +719,8 @@ class PaintWindow(W.QMainWindow):
         self.setCentralWidget(splitter)
         self.statusBar().showMessage(
             'Left button: paint.  Wheel: next slice.  Ctrl + wheel: zoom.  Right button: move.  '
-            'Shift + click: show this place in all views.  Double right click: whole slice.')
+            'Shift + click: show this place in all views.  Shift + drag: lattice window.  Ctrl + drag: turn, tilts the other views.  '
+            'Double right click: whole slice.')
 
         def key(keys, action):
             QtGui.QShortcut(QtGui.QKeySequence(keys), self, activated=action)
@@ -496,6 +729,8 @@ class PaintWindow(W.QMainWindow):
         key('E', self.eraser.toggle)
         key('Ctrl+Z', self.undo)
         key('T', self.train)
+        key('0', self.level_button.click)
+        key('L', self.line_up)
         key('R', self.show_result.toggle)
         key('P', self.show_painted.toggle)
         key('[', lambda: self.brush.setValue(self.brush.value() - 1))
@@ -519,10 +754,7 @@ class PaintWindow(W.QMainWindow):
         for b in boxes:
             b.blockSignals(False)
         self.pick(min(1, self.classes.count() - 1))
-        for slider, plane in zip(self.sliders, PLANES):
-            slider.blockSignals(True)
-            slider.setValue(self.place[plane[0]])
-            slider.blockSignals(False)
+        self.tilt_changed()
         self.history.clear()
         self.show_start_rows()
         self.forget()
@@ -579,6 +811,108 @@ class PaintWindow(W.QMainWindow):
     def contrast(self):
         return self.black.value(), max(self.black.value() + 1, self.white.value())
 
+    # ---- the tilt: a plane has the places p, which are the voxels x = middle + matrix (p - middle)
+    @property
+    def tilted(self):
+        return any(self.session.tilt)
+
+    def matrix(self):
+        from scipy.spatial.transform import Rotation
+        return Rotation.from_euler('xyz', self.session.tilt, degrees=True).as_matrix()
+
+    def spot(self):
+        """Where the lines cross, as places of the three views."""
+        return self.middle + self.matrix().T @ (self.focus - self.middle)
+
+    def set_tilt(self, angles):
+        before, tilt = self.spot(), list(self.session.tilt)
+        for axis, a in angles.items():
+            tilt[axis] = float(np.clip(round(a, 1), -MOST_TILT, MOST_TILT))
+        if tuple(tilt) == self.session.tilt:
+            return
+        self.session.tilt = tuple(tilt)
+        moved = self.spot() - before
+        for view in self.views:                         # the crossing lines stay where they are
+            if view.center:
+                view.center = (view.center[0] + moved[view.right], view.center[1] + moved[view.up])
+        self.tilt_changed()
+        self.need_planes()
+        self.redraw()
+
+    def set_matrix(self, matrix):
+        from scipy.spatial.transform import Rotation
+        angles = Rotation.from_matrix(matrix).as_euler('xyz', degrees=True)
+        if np.abs(angles).max() <= MOST_TILT:
+            self.set_tilt(dict(enumerate(angles)))
+        else:
+            self.tell('The views tilt by up to %d degrees.' % MOST_TILT)
+
+    def line_up(self):
+        s = self.session
+        found = lattice_view(s.picture, self.focus, s.size, self.window_size.value() / s.spacing,
+                             self.matrix())
+        if found is None:
+            self.tell('Found no lattice in the window. Move it to a well ordered place (Shift + '
+                      'drag), try another width, and check the object size.')
+            return
+        matrix, self.focus, distances, clear = found
+        self.set_matrix(matrix)
+        self.go(dict(enumerate(int(k) for k in np.round(self.spot()))))
+        self.tell('Lined up with %s, %s apart. %.0f times above the noise%s.' % (
+            'one set of lattice planes' if len(distances) == 1 else
+            '%d sets of lattice planes' % len(distances),
+            ', '.join('%.3g' % (d * s.spacing) for d in distances), clear,
+            '' if clear >= 8 else ': not sure, look at it'))
+
+    def tilt_changed(self):
+        """Shows the tilt, and keeps the same voxel where the lines cross."""
+        shape = np.array(self.session.volume.shape)
+        reach = np.abs(self.matrix()).T @ (shape - 1)
+        self.margin = [max(0, int(np.ceil((r - n + 1) / 2 - 1e-6))) for r, n in zip(reach, shape)]
+        for (slider, box), a in zip(self.tilts, self.session.tilt):
+            for control, value in ((slider, round(10 * a)), (box, a)):
+                control.blockSignals(True)
+                control.setValue(value)
+                control.blockSignals(False)
+        self.place = [int(np.clip(round(k), -m, n - 1 + m))
+                      for k, m, n in zip(self.spot(), self.margin, shape)]
+        self.show_places()
+
+    def show_places(self):
+        for slider, (axis, _, _) in zip(self.sliders, PLANES):
+            slider.blockSignals(True)
+            slider.setRange(-self.margin[axis], self.session.volume.shape[axis] - 1 + self.margin[axis])
+            slider.setValue(self.place[axis])
+            slider.blockSignals(False)
+
+    def key(self, axis):
+        return axis, self.place[axis], self.session.tilt
+
+    def points(self, axis):
+        """Of every place on the plane: the position in the volume (3, right, up), and the flat
+        index of the nearest voxel, -1 outside."""
+        key = self.key(axis)
+        if self._points.get(axis, (None,))[0] != key:
+            _, right, up = next(p for p in PLANES if p[0] == axis)
+            shape = self.session.volume.shape
+            u, v = (np.arange(-self.margin[a], shape[a] + self.margin[a]) - self.middle[a]
+                    for a in (right, up))
+            m = self.matrix()
+            x = (m[:, right, None, None] * u[:, None] + m[:, up, None, None] * v
+                 + (self.middle + m[:, axis] * (self.place[axis] - self.middle[axis]))[:, None, None])
+            near = np.round(x).astype(np.int64)
+            inside = np.all([(n >= 0) & (n < s) for n, s in zip(near, shape)], 0)
+            flat = np.where(inside, (near[0] * shape[1] + near[1]) * shape[2] + near[2], -1)
+            self._points[axis] = (key, x, flat)
+        return self._points[axis][1:]
+
+    def take(self, volume, axis):
+        """The plane of a volume that a view shows, (right, up)."""
+        if not self.tilted:
+            return np.take(volume, self.place[axis], axis)
+        flat = self.points(axis)[1]
+        return np.where(flat >= 0, volume.reshape(-1)[flat], volume.dtype.type(0))
+
     # ---- painting
     def begin_stroke(self):
         self.before = {}
@@ -588,9 +922,9 @@ class PaintWindow(W.QMainWindow):
         painted, axis = self.session.painted, view.axis
         radius = max(0.5, self.brush.value() / 2)
         (u0, v0), (u1, v1) = a, b
-        nu, nv = view.sizes()
-        us = slice(max(0, int(min(u0, u1) - radius - 1)), min(nu, int(max(u0, u1) + radius + 2)))
-        vs = slice(max(0, int(min(v0, v1) - radius - 1)), min(nv, int(max(v0, v1) + radius + 2)))
+        (nu, nv), (mu, mv) = view.sizes(), (self.margin[view.right], self.margin[view.up])
+        us = slice(max(-mu, int(min(u0, u1) - radius - 1)), min(nu + mu, int(max(u0, u1) + radius + 2)))
+        vs = slice(max(-mv, int(min(v0, v1) - radius - 1)), min(nv + mv, int(max(v0, v1) + radius + 2)))
         if us.start >= us.stop or vs.start >= vs.stop:
             return
         u, v = np.meshgrid(np.arange(us.start, us.stop) + 0.5, np.arange(vs.start, vs.stop) + 0.5,
@@ -600,20 +934,37 @@ class PaintWindow(W.QMainWindow):
         distance2 = (u - u0 - along * du) ** 2 + (v - v0 - along * dv) ** 2
         # One voxel is always painted, also between voxel centers.
         distance2[(np.floor(u) == np.floor(u1)) & (np.floor(v) == np.floor(v1))] = 0
-        here = self.place[axis]
-        reach = int(radius) if self.ball.isChecked() else 0
-        for k in range(max(0, here - reach), min(painted.shape[axis], here + reach + 1)):
-            i, j = np.nonzero(distance2 + (k - here) ** 2 <= radius ** 2)
-            where = [None] * 3
-            where[axis] = np.full(len(i), k)
-            where[view.right], where[view.up] = i + us.start, j + vs.start
-            flat = np.ravel_multi_index(where, painted.shape)
-            old = painted.ravel()[flat]
-            change = old != self.current
-            for f, o in zip(flat[change].tolist(), old[change].tolist()):
-                self.before.setdefault(f, o)
-            painted.reshape(-1)[flat[change]] = self.current
+        # The voxels that the view shows there.
+        i, j = np.nonzero(distance2 <= radius ** 2)
+        flat = self.points(axis)[1][i + us.start + mu, j + vs.start + mv]
+        flat = flat[flat >= 0]
+        if self.ball.isChecked():
+            flat = np.concatenate([flat, self.tube(view, a, b, radius)])
+        flat = np.unique(flat)
+        old = painted.reshape(-1)[flat]
+        change = old != self.current
+        for f, o in zip(flat[change].tolist(), old[change].tolist()):
+            self.before.setdefault(f, o)
+        painted.reshape(-1)[flat[change]] = self.current
         self.redraw()
+
+    def tube(self, view, a, b, radius):
+        """Flat indices of the voxels within a distance of the line from a to b in a view."""
+        shape, ends = self.session.volume.shape, []
+        for u, v in (a, b):
+            p = np.array(self.place, float)
+            p[view.right], p[view.up] = u - 0.5, v - 0.5
+            ends.append(self.middle + self.matrix() @ (p - self.middle))
+        first, last = ends
+        low = np.maximum(0, np.floor(np.minimum(first, last) - radius)).astype(int)
+        high = np.minimum(shape, np.ceil(np.maximum(first, last) + radius) + 1).astype(int)
+        if (low >= high).any():
+            return np.zeros(0, np.int64)
+        x = np.stack(np.meshgrid(*map(np.arange, low, high), indexing='ij'), -1).reshape(-1, 3)
+        along = last - first
+        share = np.clip((x - first) @ along / max(along @ along, 1e-9), 0, 1)
+        near = ((x - first - share[:, None] * along) ** 2).sum(1) <= radius ** 2 + 1e-9
+        return np.ravel_multi_index(x[near].T, shape)
 
     def end_stroke(self):
         if self.before:
@@ -664,13 +1015,17 @@ class PaintWindow(W.QMainWindow):
         s, forest, generation = self.session, self.session.forest, self.generation
         if forest is None or self.full is not None:
             return
-        keys = [(p[0], self.place[p[0]]) for p in PLANES]
+        keys = [self.key(p[0]) for p in PLANES]
         missing = [k for k in keys if self.planes.get(k, (None,))[0] != generation]
         if not missing or self.wanted:
             return
 
+        voxels = [self.points(k[0])[1] for k in missing] if self.tilted else None
+
         def job(check):
-            return generation, {k: s.plane(forest, *k, check) for k in missing}
+            if voxels:
+                return generation, dict(zip(missing, s.tilted_planes(forest, voxels, check)))
+            return generation, {k: s.plane(forest, *k[:2], check) for k in missing}
         self.worker.ask('planes', job, stops=('planes',))
 
     def segment(self):
@@ -720,17 +1075,17 @@ class PaintWindow(W.QMainWindow):
 
     def shown_plane(self, axis):
         if self.full is not None:
-            return tuple(np.take(a, self.place[axis], axis) for a in self.full)
-        found = self.planes.get((axis, self.place[axis]))
+            classes, certainty = (self.take(a, axis) for a in self.full)
+            return classes, np.where(classes > 0, certainty, 1)          # 0 is outside
+        found = self.planes.get(self.key(axis))
         return found[1] if found else None
 
     def go(self, places):
         for axis, k in places.items():
-            self.place[axis] = int(np.clip(k, 0, self.session.volume.shape[axis] - 1))
-        for slider, plane in zip(self.sliders, PLANES):
-            slider.blockSignals(True)
-            slider.setValue(self.place[plane[0]])
-            slider.blockSignals(False)
+            m = self.margin[axis]
+            self.place[axis] = int(np.clip(k, -m, self.session.volume.shape[axis] - 1 + m))
+        self.focus = self.middle + self.matrix() @ (np.array(self.place) - self.middle)
+        self.show_places()
         self.need_planes()
         self.redraw()
 
@@ -743,7 +1098,8 @@ class PaintWindow(W.QMainWindow):
         doubt = uniform_filter(1 - self.full[1], width)
         doubt[uniform_filter((self.session.painted > 0).astype(np.float32), 2 * width) > 0] = 0
         place = np.unravel_index(int(doubt.argmax()), doubt.shape)
-        self.go(dict(enumerate(place)))
+        self.focus = np.array(place, float)
+        self.go(dict(enumerate(int(k) for k in np.round(self.spot()))))
         self.tell('The forest is least certain here. Paint the right class where the lines cross.')
 
     def redraw(self, *_):

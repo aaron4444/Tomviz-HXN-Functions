@@ -409,6 +409,20 @@ def apply_to_plane(forest, t, size, axis, index, check=_nothing):
     return out
 
 
+def apply_to_voxels(forest, t, size, flat, check=_nothing):
+    """As apply_forest for single voxels, given by their flat index: (classes, voxels)."""
+    out = np.zeros((len(forest.classes), len(flat)), np.float32)
+    where = np.stack(np.unravel_index(flat, tuple(t.shape)))
+    for inner, outer, _ in _blocks(t.shape, size, 80):
+        here = np.nonzero(np.all([(w >= s.start) & (w < s.stop) for w, s in zip(where, inner)], 0))[0]
+        if len(here):
+            check()
+            i, j, k = (torch.as_tensor(w[here] - s.start, device=t.device)
+                       for w, s in zip(where, outer))
+            out[:, here] = forest.predict(features(t[outer], size)[:, i, j, k]).cpu().numpy()
+    return out
+
+
 def apply_forest(forest, t, size, check=_nothing, progress=_nothing):
     """Share of the trees for each class (classes, n0, n1, n2), on the CPU."""
     out = np.zeros((len(forest.classes),) + tuple(t.shape), np.float32)

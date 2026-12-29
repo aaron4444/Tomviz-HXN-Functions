@@ -606,7 +606,7 @@ Opens a window in which you paint classes on slices in three directions. A rando
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
 How to use
-: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that.
+: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. For a particle lattice, tilt the views (sliders below them, or Ctrl + drag in a view) until its rows follow the lines: then every view shows a lattice plane, and single particles are easier to tell apart. "Line up with lattice" does it for you, from the Fourier peaks of the data inside the dashed circle. With several domains, Shift + drag from the middle of one of them to set that circle. Key 0 removes the tilt. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that.
 
 Inputs
 : - __volume__ (*ImageData*)

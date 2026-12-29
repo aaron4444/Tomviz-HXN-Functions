@@ -759,6 +759,43 @@ def check_fast_segmentation():
             print('  %s, %s: %d images' % (name, action, len(shown)))
 
 
+def check_lattice_view():
+    """The painting window turns onto the lattice planes of the crystal inside its window."""
+    import paint_window as Q
+    from PySide6.QtTest import QTest
+    from scipy.spatial.transform import Rotation
+    data, sites = lattice_volumes()[:2]
+    window = Q.PaintWindow(Q.Session(data.active_scalars, 5, 10.))
+    window.show()
+    xy = window.views[0]
+    for place, angles in (((22, 43, 43), (10, 20, 5)), ((64, 43, 43), (40, -15, 30))):
+        window.set_tilt({0: 0, 1: 0, 2: 0})
+        window.go({2: place[2]})
+        zoom, x0, y0 = xy.layout_()
+        at = [Q.QtCore.QPoint(round(x0 + (place[0] + d + .5) * zoom), round(y0 - (place[1] + .5) * zoom))
+              for d in (0, 20)]
+        QTest.mousePress(xy, Q.Qt.LeftButton, Q.Qt.ShiftModifier, at[0])
+        QTest.mouseMove(xy, at[1])
+        QTest.mouseRelease(xy, Q.Qt.LeftButton, Q.Qt.ShiftModifier, at[1])
+        assert np.abs(np.array(window.place) - place).max() <= 1 and not window.session.painted.any()
+        assert abs(window.window_size.value() - 400) < 20, window.window_size.value()
+        window.line_up()
+        true = Rotation.from_euler('xyz', angles, degrees=True)
+        off = np.degrees(min((Rotation.from_matrix(window.matrix()).inv() * true * s).magnitude()
+                             for s in Rotation.create_group('O')))
+        near = np.linalg.norm(sites - window.focus, axis=1).min()
+        print('  lattice: tilt %s, %.2f degrees off, %.2f voxels from a particle; %s'
+              % (window.session.tilt, off, near, window.message.text()))
+        assert off < 0.5 and near <= 0.9
+    noise = np.random.default_rng(0).normal(size=(60,) * 3).astype(np.float32)
+    empty = Q.PaintWindow(Q.Session(noise, 5, 10.))
+    empty.line_up()
+    assert 'no lattice' in empty.message.text() and not empty.tilted
+    for w in (window, empty):
+        w.used = True
+        w.close()
+
+
 def check_paint_window():
     """Paint in the window with the mouse, without showing it, and use its result in the operator."""
     os.environ['QT_QPA_PLATFORM'] = 'offscreen'
@@ -773,6 +810,7 @@ def check_paint_window():
     app = Q.W.QApplication.instance() or Q.W.QApplication([])
     window = Q.PaintWindow(Q.Session(data.active_scalars, 14, 10.))
     window.show()
+    check_lattice_view()
 
     def settle(done=lambda: not window.wait.isActive() and not window.worker.busy):
         end = time.time() + 60
@@ -836,6 +874,62 @@ def check_paint_window():
     for axis in range(3):                                   # the quick planes are the same
         assert np.array_equal(window.session.plane(window.session.forest, axis, 20, lambda: None)[0],
                               np.take(whole, 20, axis))
+    # Tilted views: the lines keep crossing at the same voxel, and all of them show the same data.
+    window.go({0: 34, 1: 20, 2: 30})
+    window.set_tilt({0: 12, 1: -7, 2: 20})
+    assert np.abs(window.spot() - window.place).max() <= 0.5
+    for view in window.views:
+        x, flat = window.points(view.axis)
+        inside = flat >= 0
+        x = x[:, inside]
+        assert np.abs(np.stack(np.unravel_index(flat[inside], truth.shape)) - x).max() <= 0.5001
+        ball = sum((q - c) ** 2 for q, c in zip(x, (34, 20, 30))) < 16
+        assert ball.sum() > 40 and truth.reshape(-1)[flat[inside]][ball].all()
+        assert view.gray()[::-1].T[inside][ball].mean() > 150
+        shown = window.shown_plane(view.axis)[0]
+        assert np.array_equal(shown[inside], whole.reshape(-1)[flat[inside]]) and not shown[~inside].any()
+    window.ball.setChecked(False)
+    a, b = (window.place[xy.right], window.place[xy.up] - 3), (window.place[xy.right], window.place[xy.up] + 3)
+    paint(xy, 2, a, b)
+    new = np.argwhere(painted == 3)
+    m = window.matrix()
+    off = (new - window.middle) @ m[:, 2] + window.middle[2] - window.place[2]
+    assert len(new) >= 15 and np.abs(off).max() <= 0.87 and np.ptp(new[:, 2]) >= 1
+    assert (window.take(painted, 2)[a[0] + window.margin[0], a[1] + window.margin[1]:][:7] == 3).all()
+    window.undo()
+    assert np.array_equal(painted, before)
+    window.ball.setChecked(True)
+    paint(xy, 2, a, a)
+    x = window.middle + m @ (np.array([a[0], a[1], window.place[2]]) - window.middle)
+    near = sum((g - q) ** 2 for g, q in zip(np.mgrid[:48, :60, :54], x)) <= 1.4 ** 2
+    assert (painted[near] == 3).all()
+    window.undo()
+    settle()
+    forest = window.session.forest                          # tilted planes from the forest itself
+    full = window.session.everything(forest, lambda: None, lambda x: None)[0]
+    assert window.full is None
+    for axis in range(3):
+        flat = window.points(axis)[1]
+        assert np.array_equal(window.shown_plane(axis)[0][flat >= 0], full.reshape(-1)[flat[flat >= 0]])
+    window.set_tilt({0: 0, 1: 0, 2: 0})
+    assert window.place == [34, 20, 30] and window.margin == [0, 0, 0]
+    # Ctrl + drag by a quarter of a right angle turns this view and tilts the other two.
+    zoom, x0, y0 = xy.layout_()
+    middle = (x0 + (window.middle[0] + .5) * zoom, y0 - (window.middle[1] + .5) * zoom)
+    turned = [Q.QtCore.QPoint(round(middle[0] + 100 * np.cos(r)), round(middle[1] - 100 * np.sin(r)))
+              for r in np.radians((10, 32.5))]
+    QTest.mousePress(xy, Q.Qt.LeftButton, Q.Qt.ControlModifier, turned[0])
+    QTest.mouseMove(xy, turned[1])
+    QTest.mouseRelease(xy, Q.Qt.LeftButton, Q.Qt.ControlModifier, turned[1])
+    print('  turned by the mouse:', window.session.tilt)
+    assert np.allclose(np.abs(window.session.tilt), (0, 0, 22.5), atol=1) and np.array_equal(painted, before)
+    x, flat = window.points(2)
+    corner = window.middle + window.matrix() @ np.array([10., 0, window.place[2] - window.middle[2]])
+    here = window.middle[:2] + np.array([10, 0])          # the voxel to the right was below before
+    assert corner[1] < window.middle[1] and np.allclose(
+        x[:2, int(here[0] + .5) + window.margin[0], int(here[1] + .5) + window.margin[1]], corner[:2], atol=1)
+    window.segment()
+    settle(lambda: window.full is not None)
     with tempfile.TemporaryDirectory() as tmp:
         saved, other = str(Path(tmp) / 'session.npz'), str(Path(tmp) / 'other.npz')
         window.session.save(saved)
@@ -845,6 +939,7 @@ def check_paint_window():
         window.open_session(saved)
         settle()
         assert window.start.currentIndex() == 0 and np.array_equal(window.session.painted, before)
+        assert window.session.tilt[2] and window.tilts[2][1].value() == window.session.tilt[2]
         window.used = True
         window.close()
         run = lambda d=data, **v: _node('PaintSegmentation', {'volume': d}, object_size=140., **v)
