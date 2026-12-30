@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -32,6 +33,9 @@ PLANES = ((2, 0, 1), (1, 0, 2), (0, 1, 2))
 MOST_TILT = 45.0
 STARTS = (('nothing: only what I paint', None), ('local threshold (Otsu in small cubes)', 'local'),
           ('one threshold (Otsu)', 'global'), ('my own level', 'level'))
+
+# Where painted labels go when Tomviz ends before they were used.
+RESCUED = Path(os.environ.get('PAINT_WINDOW_RESCUE') or Path.home() / 'Tomviz painted labels')
 
 
 # ---- the lattice around a place ----------------------------------------------------------
@@ -1159,6 +1163,38 @@ class PaintWindow(W.QMainWindow):
         if self.folder:
             self.close()
 
+    def watch(self, family):
+        """Close when the operator is canceled or Tomviz is gone; painted labels are saved."""
+        stop = os.path.join(self.folder, 'stop')
+        self.family = QtCore.QTimer(self, interval=500)
+        self.family.timeout.connect(
+            lambda: self.leave() if os.path.exists(stop) or family.gone() else None)
+        self.family.start()
+
+    def rescue_name(self):
+        name = ''.join(c if c.isalnum() or c in ' -_' else '_' for c in self.windowTitle())
+        return name.replace('Paint and Train_', '').strip() or 'labels'
+
+    def leave(self):
+        self.family.stop()
+        try:
+            if self.unsaved and not self.used and self.session.painted.any():
+                RESCUED.mkdir(parents=True, exist_ok=True)
+                path = RESCUED / ('%s %s.npz' % (self.rescue_name(), time.strftime('%Y-%m-%d %H.%M.%S')))
+                self.session.save(path)
+                print('Painted labels saved in', path, flush=True)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            sys.stdout.flush()
+            os._exit(0)                 # also when a question is open or the forest is training
+
+    def mention_rescued(self):
+        files = sorted(RESCUED.glob(self.rescue_name() + ' 20*.npz'), key=lambda p: p.stat().st_mtime)
+        if files:
+            self.tell('Tomviz ended while you were painting. The labels are kept: press "Load '
+                      'session" and open %s' % files[-1])
+
     def closeEvent(self, event):
         if self.unsaved and not self.used and self.isVisible():
             answer = W.QMessageBox.question(self, 'Paint and Train',
@@ -1196,10 +1232,17 @@ def main():
     window = PaintWindow(session, folder, 'Paint and Train: %s' % task.get('name', Path(args.data).name))
     if task.get('session'):
         window.open_session(task['session'])
+    if folder:
+        from operator_tools import Family
+        window.watch(Family())
+        if not task.get('session'):
+            window.mention_rescued()
     window.show()
     window.raise_()
     window.activateWindow()
-    if os.environ.get('PAINT_WINDOW_TEST'):         # the tests: take the first result and close
+    if os.environ.get('PAINT_WINDOW_TEST') == 'painted':  # the tests: as if a stroke was painted
+        window.unsaved = True
+    elif os.environ.get('PAINT_WINDOW_TEST'):       # take the first result and close
         QtCore.QTimer.singleShot(500, window.use)
     return app.exec()
 

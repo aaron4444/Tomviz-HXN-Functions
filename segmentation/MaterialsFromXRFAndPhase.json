@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 2,
+  "name": "MaterialsFromXRFAndPhase",
+  "label": "4.9c Segmentation: Materials from XRF and Phase",
+  "description": "Labels every voxel with its material. XRF says which element it is; the border of the main metal follows the sharper phase. First input: the element maps, cleaned with 4.0. Second input: the phase volume, which may have smaller voxels. The first axis must be the rotation axis.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    },
+    {
+      "name": "phase",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "main",
+      "label": "Main metal",
+      "type": "string",
+      "default": "Cu_K",
+      "description": "Array in the first input that is bright in XRF and in phase."
+    },
+    {
+      "name": "others",
+      "label": "Other elements: level",
+      "type": "string",
+      "default": "",
+      "description": "Array and level from 0 to 1, for example  Ni_K own signal: 0.35; Si_K own signal: 0.12-0.35 . With two levels, weaker parts count if they touch a part above the second. Where materials overlap, the first in the list wins; the main metal always wins."
+    },
+    {
+      "name": "phase_array",
+      "label": "Array with the phase (empty = active)",
+      "type": "string",
+      "default": "",
+      "description": "In the second input."
+    },
+    {
+      "name": "align",
+      "label": "Find the offset between XRF and phase",
+      "type": "bool",
+      "default": true,
+      "description": "From the edges in both. Untick if they already lie on the same grid."
+    },
+    {
+      "name": "factor",
+      "label": "Threshold factor",
+      "type": "double",
+      "default": 1.0,
+      "description": "For the main metal in XRF. Below 1 takes in more, above 1 less.",
+      "minimum": 0.1,
+      "maximum": 5,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "phase_metal",
+      "label": "Phase of sure metal",
+      "type": "double",
+      "default": 0.35,
+      "description": "1 is the phase of the bright metal. Growing starts only where the phase is above this.",
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "phase_empty",
+      "label": "Phase of sure background",
+      "type": "double",
+      "default": 0.18,
+      "description": "Places below this are never metal.",
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "smallest",
+      "label": "Smallest piece (nm)",
+      "type": "double",
+      "default": 150.0,
+      "description": "Pieces smaller than a cube of this size get no number. In the unit of the voxels.",
+      "minimum": 0,
+      "maximum": 1000000.0,
+      "precision": 3,
+      "step": 10
+    },
+    {
+      "name": "field",
+      "label": "Round field used (share)",
+      "type": "double",
+      "default": 0.961,
+      "description": "Outside this circle around the rotation axis nothing is labeled. 1.5 uses everything.",
+      "minimum": 0.1,
+      "maximum": 1.5,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "current",
+        "label": "Preview",
+        "description": "Phase, main metal and materials on one slice."
+      },
+      {
+        "name": "factors",
+        "label": "Compare thresholds",
+        "description": "Click the best one to use it."
+      },
+      {
+        "name": "phases",
+        "label": "Compare phase levels",
+        "description": "Click the best one to use it."
+      }
+    ],
+    "controls": [
+      {
+        "name": "axis",
+        "label": "Cut across axis (1, 2 or 3)",
+        "type": "int",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 3
+      },
+      {
+        "name": "slice",
+        "label": "Slice (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      }
+    ]
+  }
+}

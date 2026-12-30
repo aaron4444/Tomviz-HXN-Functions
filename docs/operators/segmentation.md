@@ -1,7 +1,100 @@
 # Segmentation
 
-This category contains 8 operator(s).
+This category contains 10 operator(s).
 
+:::{class} ElementOverlap
+__4.0 Segmentation: Check and Remove Element Overlap__
+
+Shows which element maps are copies of a stronger element, because its line leaks into their window, and removes the copy. Only signal that lies clearly above the copy is kept and labeled, so a weak element is not segmented where only the strong one is. Needs all element maps in one reconstructed volume.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: Run it on the reconstruction with all element maps, before you segment any weak element. Read the table it prints: for each map the correlation with the strong element, how much of it is a copy, and whether it can be used. Then compare the "... own signal" arrays with the maps. If pieces of the strong element stay visible, set the share of that element by hand, a little higher. A copy and an element spread evenly through the strong one look the same: if you expect an alloy, check the spectrum. The label array is a first segmentation; for sharper borders continue with 4.9c.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+Parameters
+: - __strong__ (*string*) - Strong element (empty = brightest). The element that leaks into the others, for example Cu_K. Several with commas.
+
+    - default: `""`
+
+: - __elements__ (*string*) - Elements to clean (empty = all others). Names of arrays, with commas.
+
+    - default: `""`
+
+: - __certainty__ (*double*) - Certainty (multiples of the error). Own signal must be this many times larger than the usual error at that brightness of the strong element. Higher is safer and keeps less.
+
+    - default: `3.0`
+    - minimum: `0`
+    - maximum: `20`
+    - step: `0.5`
+    - precision: 3 decimal places
+
+: - __only_certain__ (*bool*) - Set uncertain voxels to 0. Untick for the plain difference, without negative values.
+
+    - default: `True`
+
+: - __own_level__ (*double*) - Label own signal above. Share of the brightest own signal of that element, for the label array.
+
+    - default: `0.35`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __keep_copies__ (*bool*) - Keep elements that are only a copy. Otherwise they are left out of the result.
+
+    - default: `False`
+
+: - __shares__ (*string*) - Shares set by hand (optional). For example  Ti_K = 0.001; Ni_K = 0.02 . "Compare shares" sets it. Empty = measured.
+
+    - default: `""`
+
+: - __percentile__ (*double*) - Percentile for the share. 50 is the median inside the strong element. Lower it if the weak element is really present in parts of the strong one.
+
+    - default: `50.0`
+    - minimum: `1`
+    - maximum: `99`
+    - step: `5`
+    - precision: 3 decimal places
+
+: - __solid__ (*double*) - Solid above. Voxels of the strong element brighter than this share of its brightest parts count as solid.
+
+    - default: `0.35`
+    - minimum: `0.01`
+    - maximum: `0.99`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __depth__ (*int*) - Depth inside (voxels). The share is read this far inside solid pieces, away from blurred borders. Reduced by itself for thin pieces.
+
+    - default: `4`
+    - minimum: `0`
+    - maximum: `50`
+
+: - __table_file__ (*save_file*) - Save the table (.csv, optional). Correlation, share and result for each element.
+
+    - default: `""`
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - the strong element, "... own signal" for each element that has one, and a label array of where each has it
+
+: - __table__ - optional CSV: correlation, share and result for each element
+
+Implementation
+
+: - **Python script:** `ElementOverlap.py`
+
+: - **JSON descriptor:** `ElementOverlap.json`
+
+: - **Runs in:** `tomobar`
+
+:::
 :::{class} mask_above_threshold
 __4.1 Segmentation: Mask Above Threshold__
 
@@ -606,7 +699,7 @@ Opens a window in which you paint classes on slices in three directions. A rando
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
 How to use
-: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. For a particle lattice, tilt the views (sliders below them, or Ctrl + drag in a view) until its rows follow the lines: then every view shows a lattice plane, and single particles are easier to tell apart. "Line up with lattice" does it for you, from the Fourier peaks of the data inside the dashed circle. With several domains, Shift + drag from the middle of one of them to set that circle. Key 0 removes the tilt. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that.
+: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. For a particle lattice, tilt the views (sliders below them, or Ctrl + drag in a view) until its rows follow the lines: then every view shows a lattice plane, and single particles are easier to tell apart. "Line up with lattice" does it for you, from the Fourier peaks of the data inside the dashed circle. With several domains, Shift + drag from the middle of one of them to set that circle. Key 0 removes the tilt. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that. If Tomviz is closed or crashes meanwhile, the window closes too and saves what you painted in the folder "Tomviz painted labels" in your user folder.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -677,5 +770,92 @@ Implementation
 : - **JSON descriptor:** `PaintSegmentation.json`
 
 : - **Runs in:** `segment`
+
+:::
+:::{class} MaterialsFromXRFAndPhase
+__4.9c Segmentation: Materials from XRF and Phase__
+
+Labels every voxel with its material. XRF says which element it is; the border of the main metal follows the sharper phase. First input: the element maps, cleaned with 4.0. Second input: the phase volume, which may have smaller voxels. The first axis must be the rotation axis.
+:::{method} transform(self, inputs, code_dir='', **p)
+:::
+How to use
+: Connect the result of 4.0 and the phase volume. Enter the main metal and, for the other elements, the arrays "... own signal" with a level each. Compare a few threshold factors. Only the main metal gets its border from the phase; the others keep the resolution of the XRF, so volumes of layers thinner than that are upper limits.
+
+Inputs
+: - __volume__ (*ImageData*)
+
+: - __phase__ (*ImageData*)
+
+Parameters
+: - __main__ (*string*) - Main metal. Array in the first input that is bright in XRF and in phase.
+
+    - default: `Cu_K`
+
+: - __others__ (*string*) - Other elements: level. Array and level from 0 to 1, for example  Ni_K own signal: 0.35; Si_K own signal: 0.12-0.35 . With two levels, weaker parts count if they touch a part above the second. Where materials overlap, the first in the list wins; the main metal always wins.
+
+    - default: `""`
+
+: - __phase_array__ (*string*) - Array with the phase (empty = active). In the second input.
+
+    - default: `""`
+
+: - __align__ (*bool*) - Find the offset between XRF and phase. From the edges in both. Untick if they already lie on the same grid.
+
+    - default: `True`
+
+: - __factor__ (*double*) - Threshold factor. For the main metal in XRF. Below 1 takes in more, above 1 less.
+
+    - default: `1.0`
+    - minimum: `0.1`
+    - maximum: `5`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __phase_metal__ (*double*) - Phase of sure metal. 1 is the phase of the bright metal. Growing starts only where the phase is above this.
+
+    - default: `0.35`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __phase_empty__ (*double*) - Phase of sure background. Places below this are never metal.
+
+    - default: `0.18`
+    - minimum: `0`
+    - maximum: `1`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __smallest__ (*double*) - Smallest piece (nm). Pieces smaller than a cube of this size get no number. In the unit of the voxels.
+
+    - default: `150.0`
+    - minimum: `0`
+    - maximum: `1000000.0`
+    - step: `10`
+    - precision: 3 decimal places
+
+: - __field__ (*double*) - Round field used (share). Outside this circle around the rotation axis nothing is labeled. 1.5 uses everything.
+
+    - default: `0.961`
+    - minimum: `0.1`
+    - maximum: `1.5`
+    - step: `0.05`
+    - precision: 3 decimal places
+
+: - __code_dir__ (*directory*) - Code folder (tomo_recon). Folder with the Python modules of this repository. `setup_operators.py` fills it in
+
+    - default: `""`
+
+Results
+: - __volume__ - on the voxels of the phase: "Material" (the key is in its name, 0 is nothing), "Piece number" of the main metal, and the phase and main metal scaled to 1
+
+Implementation
+
+: - **Python script:** `MaterialsFromXRFAndPhase.py`
+
+: - **JSON descriptor:** `MaterialsFromXRFAndPhase.json`
+
+: - **Runs in:** `tomobar`
 
 :::

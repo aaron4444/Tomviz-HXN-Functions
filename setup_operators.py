@@ -74,6 +74,8 @@ OPERATORS = {
         'FastSAMSegmentation': 'segment',
         'RandomForestSegmentation': 'segment',
         'PaintSegmentation': 'segment',
+        'ElementOverlap': 'tomobar',
+        'MaterialsFromXRFAndPhase': 'tomobar',
     },
     'other': {
         'SinogramMetrics': None,

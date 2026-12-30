@@ -28,8 +28,10 @@ class PaintSegmentation(tomviz.nodes.TransformNode):
     def transform(self, inputs, code_dir='', **p):
         T, G = _load(code_dir, 'operator_tools', 'fast_segmentation')
 
+        family = T.Family()
+
         def check():
-            if self.canceled:
+            if self.canceled or family.gone():
                 raise T.Canceled
         data = inputs['volume']
         session = (p['session_file'] or '').strip()
@@ -103,12 +105,18 @@ class PaintSegmentation(tomviz.nodes.TransformNode):
                     check()
                     time.sleep(0.2)
             finally:
-                if window.poll() is None:
-                    window.kill()
-                    window.wait()
+                if window.poll() is None:       # let it save what was painted
+                    open(os.path.join(folder, 'stop'), 'w').close()
+                    try:
+                        window.wait(8)
+                    except subprocess.TimeoutExpired:
+                        window.kill()
+                        window.wait()
                 log.seek(0)
                 text = log.read()
                 log.close()
+                if 'Painted labels saved in' in text:
+                    print('PaintSegmentation: ' + text[text.index('Painted labels saved in'):].strip())
             result = os.path.join(folder, 'result.npz')
             if not os.path.isfile(result):
                 if window.returncode:

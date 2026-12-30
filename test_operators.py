@@ -958,6 +958,35 @@ def check_paint_window():
         finally:
             del os.environ['PAINT_WINDOW_TEST']
         assert run(context=CanceledAfter(8)) is None
+        # A cancel closes the window and keeps what was painted. The same happens when Tomviz
+        # is gone, which the window and the operator notice by themselves.
+        os.environ.update(PAINT_WINDOW_TEST='painted', PAINT_WINDOW_RESCUE=tmp)
+        try:
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                assert run(out_with(out, 'Cu'), context=CanceledAfter(60)) is None
+            kept = list(Path(tmp).glob('Cu 20*.npz'))
+            assert len(kept) == 1 and 'Painted labels saved in' in text.getvalue(), text.getvalue()
+            with np.load(kept[0]) as d:
+                assert np.array_equal(d['painted'], before)
+        finally:
+            del os.environ['PAINT_WINDOW_TEST'], os.environ['PAINT_WINDOW_RESCUE']
+        import operator_tools
+        run_folder = os.path.join(tmp, 'tomviz-test')
+        os.makedirs(os.path.join(run_folder, 'progress'))
+        os.makedirs(os.path.join(run_folder, 'out', '1'))
+        kept = operator_tools.keep_folders(['x', '-o', os.path.join(run_folder, 'out'), '-u',
+                                            os.path.join(run_folder, 'progress')])
+        assert len(kept) == 3 and all(os.listdir(k) for k in kept)
+        assert not operator_tools.keep_folders(['x', '-o', tmp, '-u'])
+        short = subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE)
+        family = operator_tools.Family()
+        import psutil
+        assert family.members and not family.gone()
+        family.members.append(psutil.Process(short.pid))
+        assert not family.gone()
+        short.communicate(b'\n')
+        assert family.gone()
         for values in (dict(open_window=False), dict(session_file='nowhere.npz')):
             try:
                 run(**values)
@@ -1356,6 +1385,89 @@ def check_tiff_inputs():
         assert 'Set Tilt Angles' in str(e), e
 
 
+def overlap_volumes(size=72):
+    """Strong metal blocks, and weak maps that are a copy, partly a copy, or clean. The phase
+    has half the voxel size, shows metal, layer and body, and is moved by a known amount."""
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(3)
+    z, y, x = np.mgrid[:2 * size, :2 * size, :2 * size] / 2.          # fine grid, in coarse voxels
+    metal = np.zeros(z.shape, bool)
+    for a, b, c in ((16, 26, 24), (16, 26, 48), (46, 26, 24), (46, 26, 48)):
+        metal |= (abs(z - a) < 9) & (abs(y - b) < 7) & (abs(x - c) < 8)
+    body = (abs(y - 36) < 22) & (abs(x - 36) < 22) & (abs(z - 34) < 30)
+    layer = (abs(y - 44) < 2.5) & (abs(x - 36) < 18) & (abs(z - 34) < 22)
+    coat = body & (y > 52)
+
+    def coarse(v, blur=1.):
+        v = v.astype(np.float32).reshape(size, 2, size, 2, size, 2).mean((1, 3, 5))
+        return gaussian_filter(v, blur)
+    strong = 1000 * coarse(metal)
+    clean = {'Cu_K': strong, 'Co_K': .01 * strong, 'Ti_K': .02 * strong + 40 * coarse(layer),
+             'P_K': .001 * strong + 30 * coarse(coat)}
+    maps = Dataset({n: np.asfortranarray((v + rng.normal(0, .02 * v.max(), v.shape))
+                                         .astype(np.float32)) for n, v in clean.items()}, 'Cu_K')
+    maps.spacing = (20., 20., 20.)
+    phase = gaussian_filter((.12 * body + .88 * metal + .3 * layer).astype(np.float32), .8)
+    phase = np.roll(phase, (0, 3, -2), (0, 1, 2)) + rng.normal(0, .02, phase.shape)
+    fine = Dataset({'Phase': np.asfortranarray(phase.astype(np.float32))}, 'Phase')
+    fine.spacing = (10., 10., 10.)
+    truth = [np.roll(m, (0, 3, -2), (0, 1, 2)) for m in (metal, layer & ~metal, coat & ~metal)]
+    return maps, fine, truth
+
+
+def check_element_overlap():
+    maps, phase, (metal, layer, coat) = overlap_volumes()
+    dice = lambda a, b: 2 * (a & b).sum() / (a.sum() + b.sum())
+    with tempfile.TemporaryDirectory() as tmp:
+        table = Path(tmp) / 'overlap.csv'
+        out = _node('ElementOverlap', {'volume': maps}, table_file=str(table))
+        rows = {r.split(',')[0]: r for r in table.read_text().splitlines()}
+    assert 'only a copy' in rows['Co_K'] and 'partly' in rows['Ti_K'], rows
+    assert 'its own' in rows['P_K'], rows
+    for name, share in (('Co_K', .01), ('Ti_K', .02), ('P_K', .001)):
+        measured = float(rows[name].split(',')[-1])
+        print('  %s: share %.4f, truth %.4f' % (name, measured, share))
+        assert abs(measured - share) < .0005
+    # The copy is left out, and nothing is labeled inside the strong element.
+    assert 'Co_K own signal' not in out.scalars_names and out.active_name == 'Own signal (1 Ti_K, 2 P_K)'
+    solid = maps.scalars('Cu_K') > 500
+    wrong = (out.active_scalars > 0) & solid
+    print('  labeled inside the strong element: %.3f%%' % (100 * wrong.sum() / solid.sum()))
+    assert wrong.sum() < .005 * solid.sum()
+    kept = _node('ElementOverlap', {'volume': maps}, keep_copies=True, shares='Ti_K = 0.03')
+    assert 'Co_K own signal' in kept.scalars_names
+    # Several strong elements at once: the shares are solved together.
+    two = Dataset(dict(A=maps.scalars('Cu_K'), B=np.asfortranarray(25 * maps.scalars('P_K')),
+                       C=np.asfortranarray(.02 * maps.scalars('Cu_K') + maps.scalars('P_K'))), 'A')
+    two.spacing = maps.spacing
+    text = io.StringIO()
+    with contextlib.redirect_stdout(text):
+        _node('ElementOverlap', {'volume': two}, strong='A, B', elements='C')
+    assert '0.02 of A' in text.getvalue() and '0.04 of B' in text.getvalue(), text.getvalue()
+
+    rules = dict(others='Ti_K own signal: 0.4; P_K own signal: 0.4', smallest=60., field=1.5)
+    made = _node('MaterialsFromXRFAndPhase', {'volume': out, 'phase': phase}, **rules)
+    label = made.active_scalars
+    scores = [dice(label == i, m) for i, m in enumerate((metal, layer, coat), 1)]
+    print('  materials against the truth: metal %.2f, layer %.2f, coating %.2f; %d pieces'
+          % (*scores, made.scalars('Piece number').max()))
+    assert scores[0] > .95 and min(scores[1:]) > .8 and made.scalars('Piece number').max() == 4
+    assert tuple(made.spacing) == (10., 10., 10.) and made.active_name == 'Material (1 Cu_K, 2 Ti_K, 3 P_K)'
+    unaligned = _node('MaterialsFromXRFAndPhase', {'volume': out, 'phase': phase}, align=False, **rules)
+    assert dice(unaligned.active_scalars == 1, metal) < scores[0]
+    for name, inputs, values in (('ElementOverlap', {'volume': maps}, dict(strong='Au_L')),
+                                 ('MaterialsFromXRFAndPhase', {'volume': out, 'phase': phase},
+                                  dict(others='Fe_K: 0.3')),
+                                 ('MaterialsFromXRFAndPhase', {'volume': out, 'phase': phase},
+                                  dict(others='Ti_K own signal'))):
+        try:
+            _node(name, inputs, **values)
+        except ValueError as error:
+            print('  refused:', str(error)[:90])
+        else:
+            raise AssertionError('accepted ' + str(values))
+
+
 def check_docs():
     """The operator reference must describe the operators as they are now."""
     done = subprocess.run([sys.executable, str(OPERATORS.parent / 'make_docs.py'), '--check'],
@@ -1483,7 +1595,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_power_spectrum, check_no_lattice, check_segmentation, check_bond_order, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_power_spectrum, check_no_lattice, check_segmentation, check_bond_order, check_element_overlap, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()
@@ -1497,7 +1609,7 @@ def main():
 
 if __name__ == '__main__':
     special = {'diffusion': check_diffusion, 'dolce': check_dolce, 'segment': check_fast_segmentation,
-               'paint': check_paint_window}
+               'paint': check_paint_window, 'overlap': check_element_overlap}
     if len(sys.argv) == 2 and sys.argv[1] in special:
         sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
         special[sys.argv[1]]()

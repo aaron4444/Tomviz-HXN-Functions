@@ -1,7 +1,53 @@
 """Small helpers for operators: arrays in and out of Tomviz, and cancel."""
+import os
+import sys
+
 import numpy as np
 
 import scan_ids
+
+
+def keep_folders(arguments):
+    """Tomviz exchanges progress, cancel and results through folders in the temporary folder.
+    Disk cleanup removes empty folders there, also while an operator runs, and then the
+    operator can neither be canceled nor save its result. A file in them prevents that."""
+    kept = []
+    for option in ('-u', '-o'):
+        folder = arguments[arguments.index(option) + 1] if option in arguments[:-1] else ''
+        if not os.path.basename(os.path.dirname(folder)).startswith('tomviz-'):
+            continue                            # not a folder that Tomviz made for this run
+        for path, _, _ in list(os.walk(folder)):
+            try:
+                open(os.path.join(path, 'keep'), 'w').close()
+                kept.append(path)
+            except OSError:
+                pass
+    return kept
+
+
+KEPT = keep_folders(sys.argv)
+
+
+class Family:
+    """Notices when the program that started this process is gone, for example when Tomviz
+    crashed or was ended by force: then nobody sends a cancel any more."""
+
+    def __init__(self):
+        self.members = []
+        try:
+            import psutil
+            for p in psutil.Process().parents():
+                self.members.append(p)
+                if not p.name().lower().startswith(('python', 'tomviz-pipeline', 'pixi')):
+                    break                       # Tomviz itself, or a terminal
+        except Exception:                       # no psutil, or not allowed: do not watch
+            self.members = []
+
+    def gone(self):
+        # is_running() also sees when the number was given to a new process.
+        # Tomviz removes the folders itself when it no longer waits for this process.
+        return (not all(p.is_running() for p in self.members)
+                or not all(os.path.isdir(f) for f in KEPT))
 
 
 class Canceled(Exception):

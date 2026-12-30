@@ -30,6 +30,8 @@ Each node is a pair: `Name.py` + `Name.json`. Tested against the real `tomviz-pi
 | ReconstructTiltedTV | tilted-axis SART/SIRT + TV, or accelerated SIRT on the GPU |
 | ReconstructToMoBAR | FBP, Fourier, Landweber, SIRT, CGLS, or FISTA with TV, ROF, Huber TV, TGV, wavelet, non-local means or quadratic smoothing |
 | ReconstructRESIRE | tilted-axis RESIRE gradient descent (Pham et al., Sci. Rep. 13, 5624, 2023) |
+| ElementOverlap | finds weak element maps that are copies of a strong element (correlation, share read inside the strong element), subtracts the copy and labels only signal clearly above it |
+| MaterialsFromXRFAndPhase | one label per material from cleaned XRF maps and the phase (two inputs, own voxel sizes); the border of the main metal follows the phase |
 | SeparateParticles | numbers every particle of a dense lattice: joint fit of all particles, or watersheds from several kinds of seeds |
 | LatticePeaks | finds lattice peaks in k-space, sorts them into domains with hkl, filters each back to real space (outputs: volume, k-space) |
 | BondOrder | local bond order q4 and q6 of each particle, and crystal domains from symmetry-specific bond order (Logan, Michelson et al., J. Chem. Phys. 2023, arXiv:2309.15939); simple, face- and body-centered cubic, diamond; finds particles like SeparateParticles or reads its table (outputs: volume, table) |

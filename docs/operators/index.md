@@ -2,14 +2,14 @@
 
 Operators for aligning, reconstructing and segmenting tomography data in Tomviz.
 
-**Total operators:** 44
+**Total operators:** 46
 
 ## Categories
 
 - [**Pre-processing**](preprocessing.md): 12 operator(s)
 - [**Alignment**](alignment.md): 8 operator(s)
 - [**Reconstruction**](reconstruction.md): 10 operator(s)
-- [**Segmentation**](segmentation.md): 8 operator(s)
+- [**Segmentation**](segmentation.md): 10 operator(s)
 - [**Other**](other.md): 6 operator(s)
 
 ```{toctree}

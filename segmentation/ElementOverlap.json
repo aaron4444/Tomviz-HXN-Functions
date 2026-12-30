@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 2,
+  "name": "ElementOverlap",
+  "label": "4.0 Segmentation: Check and Remove Element Overlap",
+  "description": "Shows which element maps are copies of a stronger element, because its line leaks into their window, and removes the copy. Only signal that lies clearly above the copy is kept and labeled, so a weak element is not segmented where only the strong one is. Needs all element maps in one reconstructed volume.",
+  "supportsCancel": true,
+  "widget": "OperatorPreviewWidget",
+  "inputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "volume",
+      "type": "ImageData"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "strong",
+      "label": "Strong element (empty = brightest)",
+      "type": "string",
+      "default": "",
+      "description": "The element that leaks into the others, for example Cu_K. Several with commas."
+    },
+    {
+      "name": "elements",
+      "label": "Elements to clean (empty = all others)",
+      "type": "string",
+      "default": "",
+      "description": "Names of arrays, with commas."
+    },
+    {
+      "name": "certainty",
+      "label": "Certainty (multiples of the error)",
+      "type": "double",
+      "default": 3.0,
+      "description": "Own signal must be this many times larger than the usual error at that brightness of the strong element. Higher is safer and keeps less.",
+      "minimum": 0,
+      "maximum": 20,
+      "precision": 3,
+      "step": 0.5
+    },
+    {
+      "name": "only_certain",
+      "label": "Set uncertain voxels to 0",
+      "type": "bool",
+      "default": true,
+      "description": "Untick for the plain difference, without negative values."
+    },
+    {
+      "name": "own_level",
+      "label": "Label own signal above",
+      "type": "double",
+      "default": 0.35,
+      "description": "Share of the brightest own signal of that element, for the label array.",
+      "minimum": 0,
+      "maximum": 1,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "keep_copies",
+      "label": "Keep elements that are only a copy",
+      "type": "bool",
+      "default": false,
+      "description": "Otherwise they are left out of the result."
+    },
+    {
+      "name": "shares",
+      "label": "Shares set by hand (optional)",
+      "type": "string",
+      "default": "",
+      "description": "For example  Ti_K = 0.001; Ni_K = 0.02 . \"Compare shares\" sets it. Empty = measured."
+    },
+    {
+      "name": "percentile",
+      "label": "Percentile for the share",
+      "type": "double",
+      "default": 50.0,
+      "description": "50 is the median inside the strong element. Lower it if the weak element is really present in parts of the strong one.",
+      "minimum": 1,
+      "maximum": 99,
+      "precision": 3,
+      "step": 5
+    },
+    {
+      "name": "solid",
+      "label": "Solid above",
+      "type": "double",
+      "default": 0.35,
+      "description": "Voxels of the strong element brighter than this share of its brightest parts count as solid.",
+      "minimum": 0.01,
+      "maximum": 0.99,
+      "precision": 3,
+      "step": 0.05
+    },
+    {
+      "name": "depth",
+      "label": "Depth inside (voxels)",
+      "type": "int",
+      "default": 4,
+      "description": "The share is read this far inside solid pieces, away from blurred borders. Reduced by itself for thin pieces.",
+      "minimum": 0,
+      "maximum": 50
+    },
+    {
+      "name": "table_file",
+      "label": "Save the table (.csv, optional)",
+      "type": "save_file",
+      "default": "",
+      "description": "Correlation, share and result for each element."
+    },
+    {
+      "name": "code_dir",
+      "label": "Code folder (tomo_recon)",
+      "type": "directory",
+      "default": ""
+    }
+  ],
+  "preview": {
+    "actions": [
+      {
+        "name": "plots",
+        "label": "Correlation plots",
+        "description": "Every element against the strong one."
+      },
+      {
+        "name": "slice",
+        "label": "Before and after",
+        "description": "One slice of every element."
+      },
+      {
+        "name": "shares",
+        "label": "Compare shares",
+        "description": "For one element. Click the best one to use it."
+      }
+    ],
+    "controls": [
+      {
+        "name": "axis",
+        "label": "Cut across axis (1, 2 or 3)",
+        "type": "int",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 3
+      },
+      {
+        "name": "slice",
+        "label": "Slice (-1 = middle)",
+        "type": "int",
+        "default": -1,
+        "minimum": -1,
+        "maximum": 100000
+      },
+      {
+        "name": "element",
+        "label": "Element for \"Compare shares\"",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  }
+}
