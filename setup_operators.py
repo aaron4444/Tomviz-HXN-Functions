@@ -1,8 +1,10 @@
 """Make the operators in this repo runnable on this machine, for Tomviz as released (3.1.1).
 
 Copies the operators from alignment/, reconstruction/ and the other folders into
-local-operators/ (ignored by git; one flat folder, because Tomviz does not look in
-subfolders) and fills in the machine-specific parts of its json:
+the folder that Tomviz always reads: "tomviz" in your home folder, or TOMVIZ_USER_DIRECTORY if
+that is set. It is one flat folder, because Tomviz does not look in subfolders. A file that is
+replaced or removed there is kept in its subfolder replaced/, and your other files stay.
+This also fills in the machine-specific parts of its json:
   - tomviz_pipeline_env: the pixi environment the operator runs in. Most operators run in
     Tomviz's own Python and need none. Those that need an environment that is not
     installed are left out, so that everything in the menu works
@@ -113,6 +115,36 @@ def sam_checkpoint(folder):
     return default if default.is_file() or not others else others[-1]
 
 
+def tomviz_folder():
+    """Where Tomviz 3.1 and newer looks for operators, whatever else is set."""
+    return Path(os.environ.get('TOMVIZ_USER_DIRECTORY') or Path.home() / 'tomviz').absolute()
+
+
+def write(path, text):
+    """Write a file, and keep the version it replaces, which may have been edited in Tomviz."""
+    if path.is_file():
+        if path.read_text(encoding='utf-8', errors='replace') == text:
+            return
+        set_aside(path)
+    path.write_text(text, encoding='utf-8')
+
+
+def set_aside(path):
+    if path.is_file():
+        keep = path.parent / 'replaced'
+        keep.mkdir(exist_ok=True)
+        path.replace(keep / path.name)
+
+
+def works(path):
+    """An operator already in the folder, set up by hand, whose environment is there."""
+    try:
+        env = json.loads(path.read_text(encoding='utf-8')).get('tomviz_pipeline_env')
+    except (OSError, ValueError):
+        return False
+    return bool(env) and Path(env).is_dir()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -127,7 +159,8 @@ def main():
     parser.add_argument('--scunet-dir', type=Path, help='clone of cszn/SCUNet')
     parser.add_argument('--weights-dir', type=Path,
                         help='folder with pfitre/, dolce/, sam3/, fastsam/, nafnet/ and scunet/ inside')
-    parser.add_argument('--out', type=Path, default=ROOT / 'local-operators')
+    parser.add_argument('--out', type=Path, default=tomviz_folder(),
+                        help='folder for the operators (default: "tomviz" in the home folder)')
     args = parser.parse_args()
     envs = {name: getattr(args, name + '_env').absolute() for name in ENVS}
     ready = {name for name, path in envs.items() if path.is_dir() and not args.no_envs}
@@ -161,8 +194,9 @@ def main():
             env = env[:-1] if env[:-1] in ready else None
         if env is not None and env not in ready:
             left_out.setdefault(env, []).append(source.stem)
-            for suffix in ('.json', '.py'):
-                (args.out / (source.stem + suffix)).unlink(missing_ok=True)
+            if not works(args.out / source.name):
+                for suffix in ('.json', '.py'):
+                    set_aside(args.out / (source.stem + suffix))
             continue
         spec = json.loads(source.read_text(encoding='utf-8'))
         for key in ('widget', 'preview', 'tomviz_pipeline_env'):
@@ -174,18 +208,25 @@ def main():
                 parameter['default'] = str(defaults[parameter['name']])
             if parameter['name'] == 'weights_dir' and args.weights_dir:
                 parameter['default'] = str(weights / env)
-        (args.out / source.name).write_text(json.dumps(spec, indent=2) + '\n', encoding='utf-8')
+        write(args.out / source.name, json.dumps(spec, indent=2) + '\n')
         code = source.with_suffix('.py').read_text(encoding='utf-8')
         for old, new in code_paths.items():      # weights file first: it contains the folder
             code = code.replace(old, new.as_posix())
-        (args.out / (source.stem + '.py')).write_text(code, encoding='utf-8')
+        write(args.out / (source.stem + '.py'), code)
         print('%-15s %-26s %s' % (source.parent.name, source.stem, env or 'Tomviz Python'))
 
     for name, operators in left_out.items():
         print('\nLeft out, because they need the "%s" environment: %s\n'
               '  To add them: install.bat (or sh install.sh) --envs %s'
               % (name, ', '.join(operators), name))
-    print('\nStart Tomviz with TOMVIZ_CUSTOM_TRANSFORMS_PATH=%s' % args.out.absolute())
+    print('\nThe operators are in %s' % args.out.absolute())
+    if args.out.absolute() == tomviz_folder():
+        print('Tomviz finds them there by itself.')
+    else:
+        print('Start Tomviz with TOMVIZ_CUSTOM_TRANSFORMS_PATH set to this folder.')
+    if os.environ.get('TOMVIZ_CUSTOM_TRANSFORMS_PATH'):
+        print('TOMVIZ_CUSTOM_TRANSFORMS_PATH is set to %s: Tomviz shows the operators there as well.'
+              % os.environ['TOMVIZ_CUSTOM_TRANSFORMS_PATH'])
 
 
 if __name__ == '__main__':

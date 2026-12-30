@@ -17,7 +17,10 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[3]
-OPERATORS = REPO / 'local-operators'
+sys.path.insert(0, str(REPO))
+from setup_operators import tomviz_folder  # noqa: E402
+
+OPERATORS = tomviz_folder()
 
 
 def specs():
@@ -50,8 +53,6 @@ def operators(name=None):
 
 
 def load(path):
-    if str(REPO) not in sys.path:
-        sys.path.insert(0, str(REPO))
     from operator_tester import load_dataset
     return load_dataset(Path(path))
 

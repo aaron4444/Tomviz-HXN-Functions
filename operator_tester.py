@@ -4,7 +4,7 @@ Load a dataset, pick an operator, change its parameters and run it, on all of th
 data or on a part of it for speed. One parameter can be swept over several values.
 Every run is kept, so results can be compared side by side or as a difference.
 
-Operators come from local-operators/ (run setup_operators.py first) and run in their
+Operators come from Tomviz's operator folder (run setup_operators.py first) and run in their
 own pixi environment through the same external process Tomviz uses. The files are read
 again for every run, so edits to an operator take effect at once. Start it with the
 ToMoBAR environment's Python:
@@ -35,6 +35,8 @@ from tomviz_pipeline.external import ExternalNodeExecutor
 from tomviz_pipeline.io.emd import _write_emd, load_dataset
 from tomviz_pipeline.nodes import register_builtins
 from tomviz_pipeline.nodes.scriptable import ScriptableNode
+
+from setup_operators import tomviz_folder
 
 ROOT = Path(__file__).resolve().parent
 SYSTEM_PATH = os.environ.get('PATH', '')
@@ -498,11 +500,11 @@ class Tester(W.QMainWindow):
     COLUMNS = ('Run', 'Operator', 'Status', 'Time (s)', 'Size', 'Min', 'Max', 'Mean',
                'RMS change', 'Settings changed')
 
-    def __init__(self, operators=ROOT / 'local-operators'):
+    def __init__(self, operators=None):
         super().__init__()
         self.setWindowTitle('HXN operator tester')
         self.resize(1450, 900)
-        self.folder = Path(operators)
+        self.folder = Path(operators or tomviz_folder())
         self.data = self.runner = self.thread = self.form = None
         self.runs, self.remembered, self.shared = [], {}, {}
         self.input_name, self.count = 'Input', 0
@@ -963,7 +965,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('data', nargs='?', help='dataset to open')
-    parser.add_argument('--operators', type=Path, default=ROOT / 'local-operators')
+    parser.add_argument('--operators', type=Path, default=tomviz_folder())
     parser.add_argument('--from-tomviz', action='store_true',
                         help='data is a temporary copy: delete it after loading')
     args = parser.parse_args()

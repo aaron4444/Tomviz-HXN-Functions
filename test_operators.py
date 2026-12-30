@@ -29,11 +29,22 @@ from tomviz_pipeline._compat import install_script_module_aliases
 from tomviz_pipeline.dataset import Dataset
 
 install_script_module_aliases()
-OPERATORS = Path(__file__).resolve().parent / 'local-operators'
+REPO = Path(__file__).resolve().parent
+sys.path.insert(0, str(REPO))
+from setup_operators import tomviz_folder  # noqa: E402
+
+OPERATORS = tomviz_folder()
 
 # Operators that must move every channel the same way.
 ALL_CHANNELS = ('AlignCoMCrossCorrelation', 'AlignTomographyStack', 'ResampleSavedTransforms',
                 'GenfireAngularRefinement', 'MLLStageFix')
+
+
+def ours():
+    """The operators of this repository; the folder can hold others as well."""
+    import setup_operators
+    names = {n for group in setup_operators.OPERATORS.values() for n in group}
+    return sorted(p for p in OPERATORS.glob('*.json') if p.stem in names)
 
 
 def tilt_series(size=64, rows=48, jitter=1.0, angles=np.arange(-90., 91., 3.)):
@@ -89,7 +100,7 @@ def run(name, data, context=None, **overrides):
 
 def check_gpu_projector():
     """The CUDA projector must match the sparse-matrix one, with a tilted axis."""
-    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    sys.path.insert(0, str(REPO / 'tomo_recon'))
     from gpu_projector import GpuTiltedAxisProjector
     from recon_tomo_tv_tilted import TiltedAxisProjector
     rng = np.random.default_rng(0)
@@ -162,7 +173,7 @@ def load_script(name):
 def check_tomobar_methods():
     """All methods and regularizers must agree with the other reconstruction, also with a
     tilted, off-center axis."""
-    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    sys.path.insert(0, str(REPO / 'tomo_recon'))
     import tomobar_methods as T
     data = tilt_series(jitter=0)
     frames = [rotate(shift(f, (0, 2), order=1), 4, reshape=False, order=1)
@@ -237,7 +248,7 @@ def check_counts_stay_positive():
 
 def check_sam_checkpoint():
     """setup_operators must offer the checkpoint that is there."""
-    sys.path.insert(0, str(OPERATORS.parent))
+    sys.path.insert(0, str(REPO))
     from setup_operators import sam_checkpoint
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -678,7 +689,7 @@ def check_fast_segmentation():
         p for p in os.environ['PATH'].split(os.pathsep) if '.pixi' not in p.lower())}
     code = 'import sys; sys.path.insert(0, sys.argv[1]); import fast_segmentation as G, torch; ' \
            'print(G.gauss(torch.rand(20, 20, 20, device=G.DEVICE), 2.).shape)'
-    subprocess.run([sys.executable, '-c', code, str(OPERATORS.parent / 'tomo_recon')], env=bare, check=True)
+    subprocess.run([sys.executable, '-c', code, str(REPO / 'tomo_recon')], env=bare, check=True)
 
     rng, large = np.random.default_rng(1), []
     while len(large) < 60:                             # spheres of 140 nm, many touching
@@ -745,7 +756,7 @@ def check_fast_segmentation():
         assert _node(name, {'volume': data}, object_size=140., context=CanceledAfter(3)) is None
         spec = json.loads((OPERATORS / (name + '.json')).read_text(encoding='utf-8'))
         values = {**{p['name']: p.get('default') for p in spec['parameters']}, 'object_size': 140.}
-        spec = json.loads((OPERATORS.parent / 'segmentation' / (name + '.json')).read_text(encoding='utf-8'))  # with its panel
+        spec = json.loads((REPO / 'segmentation' / (name + '.json')).read_text(encoding='utf-8'))  # with its panel
         controls = {p['name']: p['default'] for p in spec['preview']['controls']}
         for action in (a['name'] for a in spec['preview']['actions']):
             shown = []
@@ -1030,7 +1041,7 @@ def lattice_volumes(size=88, a=8.0):
 def check_inputs_link():
     """Tomviz labels the output of its older operators, such as Remove Arrays, ImageData. An
     operator that asks for TiltSeries is then skipped with only "volume not linked"."""
-    for file in sorted(OPERATORS.glob('*.json')):
+    for file in ours():
         spec = json.loads(file.read_text(encoding='utf-8'))
         for port in spec.get('inputs', []):
             assert port['type'] == 'ImageData', '%s: %s' % (file.name, port)
@@ -1134,7 +1145,7 @@ def check_power_spectrum():
 
 def check_no_lattice():
     """A sample without a particle lattice must say so."""
-    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    sys.path.insert(0, str(REPO / 'tomo_recon'))
     import particle_lattice
     block = np.zeros((40, 40, 40), np.float32)
     block[8:32, 8:32, 8:32] = 1
@@ -1153,7 +1164,7 @@ def check_segmentation():
     from scipy.spatial import cKDTree
     maps, gold, grains = lattice_volumes()
     script = load_script('SeparateParticles')
-    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    sys.path.insert(0, str(REPO / 'tomo_recon'))
     import particle_lattice as L
     volume = L.norm(maps.scalars('Au_L'))
     for method, least in zip(L.METHODS[:5], (0.97, 0.97, 0.95, 0.95, 0.9)):
@@ -1194,7 +1205,7 @@ def check_bond_order():
     """q4 and q6 must be those of the textbook, domains the crystals that were put in, and
     disorder must have none."""
     from scipy.spatial.transform import Rotation
-    sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+    sys.path.insert(0, str(REPO / 'tomo_recon'))
     import bond_order as B
     grid = np.stack(np.meshgrid(*[np.arange(7)] * 3, indexing='ij'), -1).reshape(-1, 3)
     faces = [(0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5)]
@@ -1266,7 +1277,7 @@ def check_bond_order():
 def check_public_tomviz():
     """The generated operators must need nothing that Tomviz 3.1.1 does not have."""
     import setup_operators
-    for path in OPERATORS.glob('*.json'):
+    for path in ours():
         spec = json.loads(path.read_text(encoding='utf-8'))
         assert not {'widget', 'preview'} & set(spec), path.name
         env = spec.get('tomviz_pipeline_env')
@@ -1468,9 +1479,33 @@ def check_element_overlap():
             raise AssertionError('accepted ' + str(values))
 
 
+def check_setup_folder():
+    """Operators go to the folder that Tomviz reads, and nothing there is lost."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / 'tomviz'
+        folder.mkdir()
+        (folder / 'mine.py').write_text('mine', encoding='utf-8')
+        (folder / 'transpose.py').write_text('edited', encoding='utf-8')
+        env = dict(os.environ, TOMVIZ_USER_DIRECTORY=str(folder))
+        for _ in range(2):                      # the second run changes nothing
+            subprocess.run([sys.executable, str(REPO / 'setup_operators.py')], env=env,
+                           check=True, capture_output=True)
+        assert (folder / 'mine.py').read_text(encoding='utf-8') == 'mine'
+        assert [p.name for p in (folder / 'replaced').iterdir()] == ['transpose.py']
+        assert (folder / 'replaced/transpose.py').read_text(encoding='utf-8') == 'edited'
+        assert (folder / 'transpose.py').read_text(encoding='utf-8') != 'edited'
+        # An operator of ours without its environment is left out, unless it was set up by hand.
+        (folder / 'sam3v0.json').write_text(json.dumps({'tomviz_pipeline_env': tmp}), encoding='utf-8')
+        (folder / 'BondOrder.json').write_text('{}', encoding='utf-8')
+        subprocess.run([sys.executable, str(REPO / 'setup_operators.py'), '--no-envs'], env=env,
+                       check=True, capture_output=True)
+        assert json.loads((folder / 'sam3v0.json').read_text(encoding='utf-8')) == {'tomviz_pipeline_env': tmp}
+        assert not (folder / 'BondOrder.json').exists() and (folder / 'replaced/BondOrder.json').exists()
+
+
 def check_docs():
     """The operator reference must describe the operators as they are now."""
-    done = subprocess.run([sys.executable, str(OPERATORS.parent / 'make_docs.py'), '--check'],
+    done = subprocess.run([sys.executable, str(REPO / 'make_docs.py'), '--check'],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
@@ -1484,7 +1519,7 @@ def check_assistant():
     with tempfile.TemporaryDirectory() as tmp:
         node = module.OpenAssistant()
         node._execution_context = ExecutionContext()
-        values = dict(code_dir=str(OPERATORS.parent / 'tomo_recon'), work_dir=tmp,
+        values = dict(code_dir=str(REPO / 'tomo_recon'), work_dir=tmp,
                       question='Where is the "axis" & why?')
         out = node.transform({'volume': data}, claude_file=sys.executable, **values)['volume']
         assert np.array_equal(out.active_scalars, data.active_scalars)
@@ -1492,12 +1527,12 @@ def check_assistant():
         assert values['question'] in (folder / 'request.md').read_text(encoding='utf-8')
         (command, where), = opened
         assert command[0] == sys.executable and folder.as_posix() in command[-1]
-        assert Path(where) == OPERATORS.parent
+        assert Path(where) == REPO
         steps = Path(tmp) / 'steps.json'
         steps.write_text(json.dumps([{'file': str(folder / 'data.emd')}, {
             'operator': 'ReconstructTiltedTV',
             'parameters': dict(manual_axis=True, rotation_center=31.5, n_iter=3)}]))
-        tool = [sys.executable, str(OPERATORS.parent / '.claude/skills/tomography/tomo.py')]
+        tool = [sys.executable, str(REPO / '.claude/skills/tomography/tomo.py')]
         done = subprocess.run(tool + ['run', str(steps), str(Path(tmp) / 'out')],
                               capture_output=True, text=True)
         assert done.returncode == 0 and list((Path(tmp) / 'out').glob('*.emd')), done.stderr
@@ -1595,7 +1630,7 @@ def main():
                   check_scan_ids,
                   check_probe_deconvolution, check_fusion, check_fusion_haadf,
                   check_inpainting, check_clean_and_matching, check_self_absorption,
-                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_power_spectrum, check_no_lattice, check_segmentation, check_bond_order, check_element_overlap, check_tiff_inputs, check_public_tomviz, check_docs, check_assistant,
+                  check_inputs_link, check_every_channel, check_axis_in_the_middle, check_resolution, check_power_spectrum, check_no_lattice, check_segmentation, check_bond_order, check_element_overlap, check_tiff_inputs, check_public_tomviz, check_setup_folder, check_docs, check_assistant,
                   check_tester_window):
         try:
             check()
@@ -1611,7 +1646,7 @@ if __name__ == '__main__':
     special = {'diffusion': check_diffusion, 'dolce': check_dolce, 'segment': check_fast_segmentation,
                'paint': check_paint_window, 'overlap': check_element_overlap}
     if len(sys.argv) == 2 and sys.argv[1] in special:
-        sys.path.insert(0, str(OPERATORS.parent / 'tomo_recon'))
+        sys.path.insert(0, str(REPO / 'tomo_recon'))
         special[sys.argv[1]]()
         sys.exit(print('PASS', sys.argv[1]))
     sys.exit(main())

@@ -11,7 +11,7 @@ results against something independent, and say plainly what the data cannot show
 ## Tools
 
 Run with the Python of the ToMoBAR environment (`envs/tomobar`, `pixi run python ...`), from the
-repository. If `local-operators/` is missing or an operator was edited, run `setup_operators.py` first
+repository. If the operators are missing from Tomviz's folder (`tomviz` in the home folder) or one was edited, run `setup_operators.py` first
 (README.md, step 2).
 
 `.claude/skills/tomography/tomo.py`:

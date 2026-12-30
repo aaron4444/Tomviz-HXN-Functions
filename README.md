@@ -1,28 +1,28 @@
-# Tomviz HXN functions, for the public Tomviz
+# Tomviz HXN functions
 
-This branch has only the operators that work in [Tomviz 3.1.1](https://github.com/OpenChemistry/tomviz/releases)
-as released, without patches or access to the beamline. Development happens on the branch
-`tomviz-workspace`, which also has interactive panels that need a Tomviz built from source.
+This repository has the operators that work in [Tomviz 3.1.1](https://github.com/OpenChemistry/tomviz/releases)
+as released, without patches or access to the beamline. Our own Tomviz, built from source
+with interactive panels for the operators, is in [Tomviz-HXN-Local](https://github.com/aaron4444/Tomviz-HXN-Local).
 
 Tomviz operators for HXN tomography (XRF and ptychography): alignment, rotation
 axis finding, and reconstruction with tilted-axis TV, ToMoBAR, PFITRE and DOLCE.
 
 ## Quick start
 
-1. Get Tomviz 3.1.1 and this branch:
+1. Get Tomviz 3.1.1 and this repository:
 
-       git clone -b public-tomviz https://github.com/aaron4444/Tomviz-HXN-Functions
+       git clone https://github.com/aaron4444/Tomviz-HXN-Functions
 
 2. In that folder, with any Python 3:
 
        python setup_operators.py
 
-3. Set `TOMVIZ_CUSTOM_TRANSFORMS_PATH` to the new folder `local-operators` and start Tomviz (step 4 under
-   Setup has the commands). The operators are under **Custom Transforms**.
+3. Start Tomviz. The operators are under **Custom Transforms**. They were put in `tomviz` in your home
+   folder, which Tomviz always reads.
 
 This gives you the operators of the first row, with nothing else to install. The others appear once their
 environment is installed (Setup). All were run in the released Tomviz 3.1.1 on Windows, on small
-simulated data. Linux and macOS were not tested with this branch.
+simulated data. Linux and macOS were not tested.
 
 | Needs | Operators |
 |---|---|
@@ -54,7 +54,7 @@ Good to know in Tomviz 3.1.1:
 | `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `segment`, `nafnet`, `scunet` |
 | `install.bat`, `install.sh` | Set up a new machine (both start `install.py`) |
-| `setup_operators.py` | Fills in this machine's paths; writes `local-operators/` |
+| `setup_operators.py` | Fills in this machine's paths and puts the operators in Tomviz's folder |
 | `operator_tester.py` | Window for trying an operator and its parameters outside Tomviz |
 | `test_operators.py` | Smoke test on synthetic data |
 | `.claude/skills/tomography/` | Tomography assistant for Claude Code (see "Assistant"). Its `tomo.py` inspects files and runs operators without the Tomviz window |
@@ -131,16 +131,12 @@ By hand:
        cd envs/tomobar
        pixi run python ../../test_operators.py
 
-4. Start Tomviz with the operator folder set. They appear under **Custom Transforms**.
+4. Start Tomviz. The operators appear under **Custom Transforms**.
 
-   Linux:
-
-       TOMVIZ_CUSTOM_TRANSFORMS_PATH=$PWD/local-operators tomviz
-
-   Windows (PowerShell; adjust the path to where you unpacked Tomviz):
-
-       $env:TOMVIZ_CUSTOM_TRANSFORMS_PATH = "$PWD\local-operators"
-       & C:\Tomviz-3.1.1\tomviz.bat
+   `setup_operators.py` puts the operators in `tomviz` in your home folder, for example
+   `/home/NAME/tomviz` or `C:\Users\NAME\tomviz`. Tomviz always reads that folder, so nothing has to be set.
+   If `TOMVIZ_CUSTOM_TRANSFORMS_PATH` still points to an old `local-operators`, remove it, or every
+   operator is listed twice. `--out FOLDER` writes them somewhere else.
 
    On Windows, Tomviz 3.1.1 starts environments without their DLL folders, and Python crashes.
    `setup_operators.py` prevents this with a small file, `tomviz_dll_path.pth`, in each environment.
@@ -150,7 +146,7 @@ Tomviz sorts that menu by label, so each label starts with a number and a sectio
 `label` of its `.json`. The names in this file leave the prefix out.
 
 Rerun step 2 after a pull or after editing an operator. Edit the originals, not
-the copies in `local-operators/`.
+the copies in Tomviz's folder. A copy that you did edit there is kept once in its subfolder `replaced`.
 
 ## Trying an operator and its parameters
 
@@ -167,7 +163,7 @@ Or, in Tomviz, run **Open in Operator Tester** on the loaded data. In the window
 
 Every run stays in the table for comparison, side by side or as a difference. **Use result
 as input** chains operators. Results stay in memory until you remove or save them.
-The operators are read again for every run, but from `local-operators/`: rerun step 2
+The operators are read again for every run, but from Tomviz's folder: rerun step 2
 above after editing an original.
 
 ## Using them
