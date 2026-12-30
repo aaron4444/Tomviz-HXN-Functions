@@ -50,7 +50,7 @@ Good to know in Tomviz 3.1.1:
 | `segmentation/` | Particle separation, painting window (like Weka), random forest, FastSAM, lattice peaks and domains, SAM 3, threshold mask |
 | `other/` | BRISQUE and sinogram quality scores, operator tester, assistant |
 | `tomo_recon/` | Python modules the operators import |
-| `docs/` | Reference of all operators and their parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. `make_docs.py` writes it from the `.json` files |
+| `docs/` | Reference of all operators: what each does (picture, equations, sources) and its parameters, in the format of the Tomviz documentation. Open `docs/operators.html` in a browser. New to tomography? Start with [docs/background.md](docs/background.md). `make_docs.py` writes it from the `.json` files and `docs/operator_*.py` |
 | `OPERATORS.md` | Notes on the tilted-axis operators |
 | `envs/` | GPU pixi environments, Linux and Windows: `tomobar`, `pfitre`, `sam`, `segment`, `nafnet`, `scunet` |
 | `install.bat`, `install.sh` | Set up a new machine (both start `install.py`) |

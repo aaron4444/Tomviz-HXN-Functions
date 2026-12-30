@@ -12,6 +12,8 @@ Operators for aligning, reconstructing and segmenting tomography data in Tomviz.
 - [**Segmentation**](segmentation.md): 10 operator(s)
 - [**Other**](other.md): 6 operator(s)
 
+New to tomography? Start with the [background](../background.md).
+
 ```{toctree}
 ---
 maxdepth: 2

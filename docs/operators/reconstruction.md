@@ -6,10 +6,32 @@ This category contains 10 operator(s).
 __3.1 Reconstruction: SART/SIRT + TV, tilted axis__
 
 Geometry-aware tilted-axis SART or SIRT reconstruction with 3D TV regularization. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.
+![One slice of a chip (phase, tilts from -65 to 65 degrees) with the direct method and the three methods of this operator.](../images/ReconstructTiltedTV.webp)
+
+*One slice of a chip (phase, tilts from -65 to 65 degrees) with the direct method and the three methods of this operator.*
+
 :::{method} transform(self, inputs, **parameters)
 :::
-How to use
-: The recommended reconstruction, with "Accelerated SIRT", about 50 iterations, and the axis and transforms files of the alignment. For accelerated SIRT a TV weight of 0.0003 suited strong maps, 0.003 weak ones, 0 phase; relaxation, TV iterations and TV step do not affect it. For SART and SIRT keep the TV weight at 0.001 or below.
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+**SIRT** projects the volume, compares with the measurement, and corrects all voxels at once by the difference that is spread back. **SART** does the same after every single projection, which is faster and noisier. *C* and *R* are the sums of the columns and rows of *A*:
+
+$$x \;\leftarrow\; \max\left(x + \lambda\, C^{-1} A^T R^{-1} (b - A x),\; 0\right)$$
+
+**TV** steps in between remove noise and keep edges:
+
+$$\mathrm{TV}(x) = \sum\, \sqrt{(\partial_x x)^2 + (\partial_y x)^2 + (\partial_z x)^2}$$
+
+**Accelerated SIRT** makes each step from a point ahead of the last one (Nesterov momentum, as in FISTA). About 50 steps then do the work of many hundred.
+
+The projector follows an axis that is tilted in the image and leaves out pixels outside the measured field.
+
+**How to use**
+
+The recommended reconstruction, with "Accelerated SIRT", about 50 iterations, and the axis and transforms files of the alignment. For accelerated SIRT a TV weight of 0.0003 suited strong maps, 0.003 weak ones, 0 phase; relaxation, TV iterations and TV step do not affect it. For SART and SIRT keep the TV weight at 0.001 or below.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -153,15 +175,39 @@ Implementation
 
 : - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
+**Sources**
+
+- P. Gilbert. Iterative methods for the three-dimensional reconstruction of an object from projections (SIRT). Journal of Theoretical Biology 36, 105-117 (1972). [10.1016/0022-5193(72)90180-4](https://doi.org/10.1016/0022-5193(72)90180-4)
+- A. H. Andersen, A. C. Kak. Simultaneous Algebraic Reconstruction Technique (SART): a superior implementation of the ART algorithm. Ultrasonic Imaging 6, 81-94 (1984). [10.1177/016173468400600107](https://doi.org/10.1177/016173468400600107)
+- R. Gordon, R. Bender, G. T. Herman. Algebraic Reconstruction Techniques (ART) for three-dimensional electron microscopy and X-ray photography. Journal of Theoretical Biology 29, 471-481 (1970). [10.1016/0022-5193(70)90109-8](https://doi.org/10.1016/0022-5193(70)90109-8)
+- L. I. Rudin, S. Osher, E. Fatemi. Nonlinear total variation based noise removal algorithms. Physica D 60, 259-268 (1992). [10.1016/0167-2789(92)90242-F](https://doi.org/10.1016/0167-2789(92)90242-F)
+- A. Beck, M. Teboulle. A fast iterative shrinkage-thresholding algorithm for linear inverse problems. SIAM Journal on Imaging Sciences 2, 183-202 (2009). [10.1137/080716542](https://doi.org/10.1137/080716542)
+
 :::
 :::{class} ReconstructRESIRE
 __3.2 Reconstruction: RESIRE, tilted axis__
 
 RESIRE (Pham et al., Sci. Rep. 13, 5624, 2023): gradient descent on the projection mismatch in real space, with positivity and an optional support. Use the aligned tilt series; geometry from rotation_axis.json (Find Rotation Axis) or manual values.
+![Copper in a chip after 3, 15 and 150 steps. Coarse shapes come first, then edges, and at the end also noise.](../images/ReconstructRESIRE.webp)
+
+*Copper in a chip after 3, 15 and 150 steps. Coarse shapes come first, then edges, and at the end also noise.*
+
 :::{method} transform(self, inputs, **parameters)
 :::
-How to use
-: As good as accelerated SIRT, from a different approach: useful as a second opinion.
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+RESIRE minimizes the squared difference between measured and calculated projections by gradient descent. After each step negative values become 0. *n* is the number of projections, *N* the size along the beam, and *t* the step:
+
+$$x \;\leftarrow\; \max\left(x - \dfrac{t}{n N} \sum_{i=1}^{n}\, A_i^T (A_i\, x - b_i),\; 0\right)$$
+
+It has no smoothing, so the number of steps decides between blur and noise.
+
+**How to use**
+
+As good as accelerated SIRT, from a different approach: useful as a second opinion.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -284,15 +330,37 @@ Implementation
 
 : - **Runs in:** Tomviz's own Python, or `tomobar` (GPU, faster) if it is installed
 
+**Sources**
+
+- M. Pham, Y. Yuan, A. Rana, S. Osher, J. Miao. Accurate real space iterative reconstruction (RESIRE) algorithm for tomography. Scientific Reports 13, 5624 (2023). [10.1038/s41598-023-31124-7](https://doi.org/10.1038/s41598-023-31124-7)
+
 :::
 :::{class} tomobar_slab2
 __3.3 Reconstruction: ToMoBAR FISTA + TV__
 
 CuPy 3D FISTA with optional thin-slab recon around a selected slice index (default 3 slices).
+![Copper in a chip with three TV strengths. Strong smoothing removes noise and also thin lines.](../images/tomobar_slab2.webp)
+
+*Copper in a chip with three TV strengths. Strong smoothing removes noise and also thin lines.*
+
 :::{method} transform(self, dataset, **parameters)
 :::
-How to use
-: Assumes the axis along array x, not tilted, and positive normalized input (1.1). Try a thin slab first. CenterRotOffset is (detector size - 1) / 2 minus the center from 2.7.
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+FISTA looks for the volume that fits the projections and has little total variation:
+
+$$\min_{x \geq 0}\;\; \dfrac{1}{2}\,\|A x - b\|^2 + \lambda\, \mathrm{TV}(x)$$
+
+Each step moves against the gradient of the first part, removes noise by TV, and then jumps ahead in the direction of the last change:
+
+$$x_{k+1} = \mathrm{prox}_{\lambda \mathrm{TV}/L}\left(y_k - \dfrac{1}{L} A^T(A y_k - b)\right), \qquad y_{k+1} = x_{k+1} + \dfrac{t_k - 1}{t_{k+1}}\,(x_{k+1} - x_k)$$
+
+**How to use**
+
+Assumes the axis along array x, not tilted, and positive normalized input (1.1). Try a thin slab first. CenterRotOffset is (detector size - 1) / 2 minus the center from 2.7.
 
 Inputs
 : - __volume__ (*volume*)
@@ -377,15 +445,39 @@ Implementation
 
 : - **Runs in:** `tomobar`
 
+**Sources**
+
+- D. Kazantsev, N. Wadeson, M. Basham. High performance Savu software for fast 3D model-based iterative reconstruction of large data at Diamond Light Source (ToMoBAR). SoftwareX 19, 101157 (2022). [10.1016/j.softx.2022.101157](https://doi.org/10.1016/j.softx.2022.101157)
+- A. Beck, M. Teboulle. A fast iterative shrinkage-thresholding algorithm for linear inverse problems. SIAM Journal on Imaging Sciences 2, 183-202 (2009). [10.1137/080716542](https://doi.org/10.1137/080716542)
+- L. I. Rudin, S. Osher, E. Fatemi. Nonlinear total variation based noise removal algorithms. Physica D 60, 259-268 (1992). [10.1016/0167-2789(92)90242-F](https://doi.org/10.1016/0167-2789(92)90242-F)
+- W. van Aarle et al. Fast and flexible X-ray tomography using the ASTRA toolbox. Optics Express 24, 25129 (2016). [10.1364/OE.24.025129](https://doi.org/10.1364/OE.24.025129)
+- Code. [ToMoBAR](https://github.com/dkazanc/ToMoBAR)
+
 :::
 :::{class} ReconstructPFITRE
 __3.4 Reconstruction: PFITRE (ADMM + CNN), tilted axis__
 
 Tilted-axis ADMM reconstruction that uses the PFITRE CNN (Zhao et al., npj Comput Mater 2025) as the regularizer instead of TV. Same geometry inputs as the TV node. Aligned tilt series in, Volume out.
+![Phase of a chip. The network removes streaks and closes edges that the missing tilts leave open.](../images/ReconstructPFITRE.webp)
+
+*Phase of a chip. The network removes streaks and closes edges that the missing tilts leave open.*
+
 :::{method} transform(self, inputs, **parameters)
 :::
-How to use
-: Uses a trained neural network. Start with rho 300; lower it for few tilts. Compare with 3.1, because a network can add detail. Needs the PFITRE code and weights (README, Setup).
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+PFITRE is a plug-and-play method: the problem is split into two easier ones that take turns (ADMM). The first fits the measurement, the second makes the volume look like a clean image. That second job goes to a neural network that was trained on simulated samples with missing tilts.
+
+$$x \leftarrow \mathrm{arg\,min}_x\;\, \|A x - b\|^2 + \rho\,\|x - z + u\|^2, \qquad z \leftarrow \mathrm{CNN}(x + u), \qquad u \leftarrow u + x - z$$
+
+A high *ρ* trusts the network more. The network and its training are the work of the PFITRE authors; the projector with a tilted axis was added here.
+
+**How to use**
+
+Uses a trained neural network. Start with rho 300; lower it for few tilts. Compare with 3.1, because a network can add detail. Needs the PFITRE code and weights (README, Setup).
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -578,15 +670,38 @@ Implementation
 
 : - **Runs in:** `pfitre`
 
+**Sources**
+
+- C. Zhao, M. Ge, X. Yang et al. Limited-angle x-ray nano-tomography with machine-learning enabled iterative reconstruction engine (PFITRE). npj Computational Materials 11, 240 (2025). [10.1038/s41524-025-01724-0](https://doi.org/10.1038/s41524-025-01724-0)
+- S. V. Venkatakrishnan, C. A. Bouman, B. Wohlberg. Plug-and-play priors for model based reconstruction. IEEE GlobalSIP 2013, 945-948. [10.1109/GlobalSIP.2013.6737048](https://doi.org/10.1109/GlobalSIP.2013.6737048)
+- S. Boyd et al. Distributed optimization and statistical learning via the alternating direction method of multipliers. Foundations and Trends in Machine Learning 3, 1-122 (2011). [10.1561/2200000016](https://doi.org/10.1561/2200000016)
+- Code. [PFITRE](https://github.com/chonghangzhao/PFITRE)
+
 :::
 :::{class} ReconstructDOLCE
 __3.4b Reconstruction: DOLCE (diffusion), limited tilt range__
 
 For tilt series with a large missing range (about 60 to 120 degrees measured): a diffusion model trained on CT slices (Liu et al., ICCV 2023) fills in what the angles do not show, while the volume keeps fitting the measured projections. Aligned tilt series in, Volume out. What it adds is an educated guess: compare with 3.1.
+![Phase of a chip. DOLCE starts from the reconstruction in the middle. Outlines are cleaner, the finest lines weaker.](../images/ReconstructDOLCE.webp)
+
+*Phase of a chip. DOLCE starts from the reconstruction in the middle. Outlines are cleaner, the finest lines weaker.*
+
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
-How to use
-: Only for a large missing range: 60 to 120 degrees measured. It gives better outlines and large shapes than 3.1, not better fine detail: a lattice of small particles stays smeared. Try a few slices first (about 2 to 7 s per slice and volume), and always compare with 3.1. The uncertainty shows only how much the network varies: it can be sure and wrong. Needs the DOLCE code and weights (README, Setup).
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+DOLCE is a diffusion model that was trained on CT images. It starts from noise. In every step the network, which also sees a first reconstruction, proposes a cleaner slice, and the slice is then pulled to the measurement:
+
+$$x \;\leftarrow\; \mathrm{arg\,min}_x\;\; \|A x - b\|^2 + \lambda\,\|x - x_{\mathrm{network}}\|^2$$
+
+In directions that were measured the data decides, in the missing wedge the network does. Several draws with different noise show how sure it is. Network and weights are those of the DOLCE authors.
+
+**How to use**
+
+Only for a large missing range: 60 to 120 degrees measured. It gives better outlines and large shapes than 3.1, not better fine detail: a lattice of small particles stays smeared. Try a few slices first (about 2 to 7 s per slice and volume), and always compare with 3.1. The uncertainty shows only how much the network varies: it can be sure and wrong. Needs the DOLCE code and weights (README, Setup).
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -732,15 +847,30 @@ Implementation
 
 : - **Runs in:** `pfitre`
 
+**Sources**
+
+- J. Liu et al. DOLCE: a model-based probabilistic diffusion framework for limited-angle CT reconstruction. ICCV 2023, 10464-10474. [10.1109/ICCV51070.2023.00963](https://doi.org/10.1109/ICCV51070.2023.00963)
+- Code. [DOLCE](https://github.com/wustl-cig/DOLCE)
+
 :::
 :::{class} PFITRE_2d_centers
 __3.5 Reconstruction: PFITRE center test, one slice__
 
 PFITRE reconstruction of one slice at a range of center shifts, to find the sharpest one. The result is one image per shift, stacked along x.
+![One copper slice of a chip with five shifts of the rotation center. The right one, here 0, has straight and sharp edges.](../images/PFITRE_2d_centers.webp)
+
+*One copper slice of a chip with five shifts of the rotation center. The right one, here 0, has straight and sharp edges.*
+
 :::{method} transform(self, dataset, **parameters)
 :::
-How to use
-: Find the shift that gives the sharpest slice, then enter it in 3.6.
+
+**How it works**
+
+The same method as 3.4, on one slice and for several shifts of the rotation center. Look for the slice with the straightest and sharpest edges.
+
+**How to use**
+
+Find the shift that gives the sharpest slice, then enter it in 3.6.
 
 Inputs
 : - __volume__ (*volume*)
@@ -801,15 +931,30 @@ Implementation
 
 : - **Runs in:** `pfitre`
 
+**Sources**
+
+- C. Zhao, M. Ge, X. Yang et al. Limited-angle x-ray nano-tomography with machine-learning enabled iterative reconstruction engine (PFITRE). npj Computational Materials 11, 240 (2025). [10.1038/s41524-025-01724-0](https://doi.org/10.1038/s41524-025-01724-0)
+- Code. [PFITRE](https://github.com/chonghangzhao/PFITRE)
+
 :::
 :::{class} PFITRE_150
 __3.6 Reconstruction: PFITRE, slice by slice__
 
 PFITRE reconstruction of a range of slices, one after the other, each starting from the previous result. Leave first and last slice at 0 and -1 for the whole dataset.
+![Each slice starts from the result of the slice before, which looks almost the same.](../images/PFITRE_150.webp)
+
+*Each slice starts from the result of the slice before, which looks almost the same.*
+
 :::{method} transform(self, dataset, **parameters)
 :::
-How to use
-: Enter the shift found with 3.5. Runs the whole dataset unless you set the first and last slice.
+
+**How it works**
+
+The same method as 3.4, in 2D and slice by slice. Neighboring slices are nearly equal, so starting from the last result saves steps.
+
+**How to use**
+
+Enter the shift found with 3.5. Runs the whole dataset unless you set the first and last slice.
 
 Inputs
 : - __volume__ (*volume*)
@@ -864,15 +1009,45 @@ Implementation
 
 : - **Runs in:** `pfitre`
 
+**Sources**
+
+- C. Zhao, M. Ge, X. Yang et al. Limited-angle x-ray nano-tomography with machine-learning enabled iterative reconstruction engine (PFITRE). npj Computational Materials 11, 240 (2025). [10.1038/s41524-025-01724-0](https://doi.org/10.1038/s41524-025-01724-0)
+- Code. [PFITRE](https://github.com/chonghangzhao/PFITRE)
+
 :::
 :::{class} ReconstructToMoBAR
 __3.8 Reconstruction: ToMoBAR Compare and Run__
 
 All ToMoBAR methods and a choice of regularizers.
+![The same slice of a chip (phase) with eight choices of method and regularizer.](../images/ReconstructToMoBAR.webp)
+
+*The same slice of a chip (phase) with eight choices of method and regularizer.*
+
 :::{method} transform(self, inputs, **parameters)
 :::
-How to use
-: Set the axis, then compare methods, regularizers or strengths on a few rows with the operator tester (5.3), then run the best on all.
+
+**How it works**
+
+Here *x* is the volume, *b* the measured projections, *A* the calculation of projections from a volume, and *Aᵀ* (backprojection) spreads projections back into the volume.
+
+**FBP** filters the projections and spreads them back. **Fourier** puts their Fourier transforms into Fourier space and transforms back. Both are done in one step.
+
+**Landweber**, **SIRT** and **CGLS** repeat: project, compare, correct. They differ in the size and direction of the step; CGLS needs the fewest steps and must be stopped early.
+
+**FISTA** also uses a regularizer *R*, a rule for what a good image looks like:
+
+$$\min_{x}\;\; \dfrac{1}{2}\,\|A x - b\|^2 + \lambda\, R(x)$$
+
+- **TV** and **TV (ROF)**: few edges, flat areas. Best for pieces of uniform material.
+- **Huber TV**: like TV, but gentle slopes are allowed.
+- **TGV**: flat or evenly sloped areas, without the steps that TV makes.
+- **Wavelet**: few coefficients in a wavelet transform.
+- **Non-local means**: averages places that look alike.
+- **Smooth gradient**: no large differences at all; it also blurs edges.
+
+**How to use**
+
+Set the axis, then compare methods, regularizers or strengths on a few rows with the operator tester (5.3), then run the best on all.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -1004,15 +1179,43 @@ Implementation
 
 : - **Runs in:** `tomobar`
 
+**Sources**
+
+- D. Kazantsev, N. Wadeson, M. Basham. High performance Savu software for fast 3D model-based iterative reconstruction of large data at Diamond Light Source (ToMoBAR). SoftwareX 19, 101157 (2022). [10.1016/j.softx.2022.101157](https://doi.org/10.1016/j.softx.2022.101157)
+- D. Kazantsev et al. CCPi-Regularisation toolkit for computed tomographic image reconstruction with proximal splitting algorithms. SoftwareX 9, 317-323 (2019). [10.1016/j.softx.2019.04.003](https://doi.org/10.1016/j.softx.2019.04.003)
+- W. van Aarle et al. Fast and flexible X-ray tomography using the ASTRA toolbox. Optics Express 24, 25129 (2016). [10.1364/OE.24.025129](https://doi.org/10.1364/OE.24.025129)
+- A. Beck, M. Teboulle. A fast iterative shrinkage-thresholding algorithm for linear inverse problems. SIAM Journal on Imaging Sciences 2, 183-202 (2009). [10.1137/080716542](https://doi.org/10.1137/080716542)
+- L. Landweber. An iteration formula for Fredholm integral equations of the first kind. American Journal of Mathematics 73, 615 (1951). [10.2307/2372313](https://doi.org/10.2307/2372313)
+- P. Gilbert. Iterative methods for the three-dimensional reconstruction of an object from projections (SIRT). Journal of Theoretical Biology 36, 105-117 (1972). [10.1016/0022-5193(72)90180-4](https://doi.org/10.1016/0022-5193(72)90180-4)
+- M. R. Hestenes, E. Stiefel. Methods of conjugate gradients for solving linear systems. Journal of Research of the National Bureau of Standards 49, 409 (1952). [10.6028/jres.049.044](https://doi.org/10.6028/jres.049.044)
+- L. I. Rudin, S. Osher, E. Fatemi. Nonlinear total variation based noise removal algorithms. Physica D 60, 259-268 (1992). [10.1016/0167-2789(92)90242-F](https://doi.org/10.1016/0167-2789(92)90242-F)
+- K. Bredies, K. Kunisch, T. Pock. Total generalized variation. SIAM Journal on Imaging Sciences 3, 492-526 (2010). [10.1137/090769521](https://doi.org/10.1137/090769521)
+- A. Buades, B. Coll, J.-M. Morel. A non-local algorithm for image denoising. CVPR 2005, vol. 2, 60-65. [10.1109/CVPR.2005.38](https://doi.org/10.1109/CVPR.2005.38)
+- Code. [ToMoBAR](https://github.com/dkazanc/ToMoBAR)
+
 :::
 :::{class} FuseTomography
 __3.9a Reconstruction: 3D Fusion of XRF and Phase__
 
 Reconstructs all elements together so that they also reproduce the ptychography phase (fused multi-modal tomography). Input: the aligned tilt series with the elements and "Phase_on_maps", which "Fuse XRF, Phase and Probe" adds.
+![Titanium and copper in a chip from the maps alone and together with the phase. With 130 good tilts the change is small: thin lines get a little clearer.](../images/FuseTomography.webp)
+
+*Titanium and copper in a chip from the maps alone and together with the phase. With 130 good tilts the change is small: thin lines get a little clearer.*
+
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
-How to use
-: For few or weak map tilts. Run 1.7 with "Fuse the maps" unticked, align all arrays together (2.3), find the axis (2.7), then this. With many good tilts of both it changes next to nothing.
+
+**How it works**
+
+The same idea as 1.7, for volumes. All elements *xᵢ* are reconstructed at once. Each must reproduce its own maps, and together they must reproduce the phase projections *φ*:
+
+$$\min_{x_i \geq 0}\;\; \sum_i\, \dfrac{\|h * A x_i - d_i\|^2}{2\,\sigma_i^2} \;+\; \alpha\, H\,\left(\dfrac{F(A^{\prime} \sum_i\, w_i x_i - \varphi)}{s}\right) \;+\; \beta \sum_i\, \dfrac{\mathrm{TV}(x_i)}{\sigma_i}$$
+
+*A* and *A′* project at the angles of the maps and of the phase. They may differ, so a few slow maps can be combined with many fast images.
+
+**How to use**
+
+For few or weak map tilts. Run 1.7 with "Fuse the maps" unticked, align all arrays together (2.3), find the axis (2.7), then this. With many good tilts of both it changes next to nothing.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -1102,15 +1305,29 @@ Implementation
 
 : - **Runs in:** `tomobar`
 
+**Sources**
+
+- J. Schwartz et al. Imaging 3D chemistry at 1 nm resolution with fused multi-modal electron tomography. Nature Communications 15, 3555 (2024). [10.1038/s41467-024-47558-0](https://doi.org/10.1038/s41467-024-47558-0)
+
 :::
 :::{class} FuseTomographyHAADF
 __3.9b Reconstruction: 3D Fusion of EDS and HAADF (EM)__
 
 Reconstructs all EDS or EELS elements together so that they also reproduce the HAADF tilt series (fused multi-modal tomography). Both must be aligned to the same axis; HAADF may have many more tilts.
+![Copper from only 17 maps, alone and together with 130 structural images. The phase of the chip stands in for HAADF here.](../images/FuseTomographyHAADF.webp)
+
+*Copper from only 17 maps, alone and together with 130 structural images. The phase of the chip stands in for HAADF here.*
+
 :::{method} transform(self, inputs, code_dir='', **parameters)
 :::
-How to use
-: As 3.9a, with 1.8 instead of 1.7. The HAADF tilt series is the second input, aligned to the maps and on the same pixels.
+
+**How it works**
+
+As 3.9a, with the HAADF image in place of the phase and *xᵢ* to the power *γ* in the sum, because heavy elements are brighter in HAADF.
+
+**How to use**
+
+As 3.9a, with 1.8 instead of 1.7. The HAADF tilt series is the second input, aligned to the maps and on the same pixels.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -1208,5 +1425,9 @@ Implementation
 : - **JSON descriptor:** `FuseTomographyHAADF.json`
 
 : - **Runs in:** `tomobar`
+
+**Sources**
+
+- J. Schwartz et al. Imaging 3D chemistry at 1 nm resolution with fused multi-modal electron tomography. Nature Communications 15, 3555 (2024). [10.1038/s41467-024-47558-0](https://doi.org/10.1038/s41467-024-47558-0)
 
 :::

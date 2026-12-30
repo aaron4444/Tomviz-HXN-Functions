@@ -6,10 +6,24 @@ This category contains 10 operator(s).
 __4.0 Segmentation: Check and Remove Element Overlap__
 
 Shows which element maps are copies of a stronger element, because its line leaks into their window, and removes the copy. Only signal that lies clearly above the copy is kept and labeled, so a weak element is not segmented where only the strong one is. Needs all element maps in one reconstructed volume.
+![Cobalt (left) follows copper everywhere: the chip has no cobalt that this map could show. Titanium has a copy of copper and, above the line, a signal of its own. The white line is the copied share.](../images/ElementOverlap.webp)
+
+*Cobalt (left) follows copper everywhere: the chip has no cobalt that this map could show. Titanium has a copy of copper and, above the line, a signal of its own. The white line is the copied share.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Run it on the reconstruction with all element maps, before you segment any weak element. Read the table it prints: for each map the correlation with the strong element, how much of it is a copy, and whether it can be used. Then compare the "... own signal" arrays with the maps. If pieces of the strong element stay visible, set the share of that element by hand, a little higher. A copy and an element spread evenly through the strong one look the same: if you expect an alloy, check the spectrum. The label array is a first segmentation; for sharper borders continue with 4.9c.
+
+**How it works**
+
+A detector cannot separate all X-ray lines perfectly. A part of a strong element is counted in the window of a weak one and looks like that element. This false signal is a fixed share *r* of the strong element, so in a plot of one against the other it lies on a straight line. Real signal of the weak element lies above that line.
+
+$$r = \mathrm{median}_{\,\mathrm{deep\;inside\;strong}}\left(\dfrac{\mathrm{weak}}{\mathrm{strong}}\right), \qquad \mathrm{own} = \mathrm{weak} - r \cdot \mathrm{strong}$$
+
+What falls below 0 after the subtraction can only be error. Its size *σ*, at each brightness of the strong element, tells how large the own signal must be to count: own > *N σ*.
+
+**How to use**
+
+Run it on the reconstruction with all element maps, before you segment any weak element. Read the table it prints: for each map the correlation with the strong element, how much of it is a copy, and whether it can be used. Then compare the "... own signal" arrays with the maps. If pieces of the strong element stay visible, set the share of that element by hand, a little higher. A copy and an element spread evenly through the strong one look the same: if you expect an alloy, check the spectrum. The label array is a first segmentation; for sharper borders continue with 4.9c.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -99,10 +113,20 @@ Implementation
 __4.1 Segmentation: Mask Above Threshold__
 
 Mask pixels above a given threshold
+![Copper map of a chip with a low threshold, to show the effect. Normally only hot spots are above it.](../images/mask_above_threshold.webp)
+
+*Copper map of a chip with a low threshold, to show the effect. Normally only hot spots are above it.*
+
 :::{method} transform(dataset, threshold)
 :::
-How to use
-: Sets every value above the threshold to 0, for example to remove hot spots. It does not make a label map.
+
+**How it works**
+
+$$x^{\prime} = 0 \;\;\mathrm{where}\;\; x > t, \qquad x^{\prime} = x \;\;\mathrm{elsewhere}$$
+
+**How to use**
+
+Sets every value above the threshold to 0, for example to remove hot spots. It does not make a label map.
 
 Inputs
 : - __volume__ (*volume*)
@@ -128,10 +152,20 @@ Implementation
 __4.2 Segmentation: SAM 3__
 
 Finds the objects named in the text prompt in the active array. Slow: every slice along all three axes.
+![A part of the copper volume of a chip with two prompts.](../images/sam3v0.webp)
+
+*A part of the copper volume of a chip with two prompts.*
+
 :::{method} transform(self, inputs, ckpt, threshold, min_size, text_prompt, confidence=CONF_THRESH)
 :::
-How to use
-: Name the objects in the prompt. Good for separate objects; it found none of the particles in a dense lattice, for which 4.4 is meant. Needs the SAM 3 weights (README, Setup).
+
+**How it works**
+
+SAM 3 is a neural network that finds objects described in words. It works on images, so the volume is cut into slices along all three axes, and the results are combined into one label map.
+
+**How to use**
+
+Name the objects in the prompt. Good for separate objects; it found none of the particles in a dense lattice, for which 4.4 is meant. Needs the SAM 3 weights (README, Setup).
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -177,15 +211,34 @@ Implementation
 
 : - **Runs in:** `sam`
 
+**Sources**
+
+- N. Carion et al. SAM 3: Segment Anything with Concepts (2025). [arXiv:2511.16719](https://arxiv.org/abs/2511.16719)
+- Code. [SAM 3](https://huggingface.co/facebook/sam3)
+
 :::
 :::{class} SeparateParticles
 __4.4 Segmentation: Separate Particles__
 
 Finds every particle of a dense particle lattice in the active array, also when they touch in the reconstruction, and gives each its own number. Particles must be at least 3 voxels apart. The outlines follow the gaps between the particles; they are not a measurement of the particle size.
+![One slice. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.](../images/SeparateParticles.webp)
+
+*One slice. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Use the reconstruction of the element that marks the particles. Leave the spacing at 0 to measure it, and compare the methods on a small part. Lattice seeds suit regular lattices, blob seeds disordered ones. Trust positions and numbers, not outlines.
+
+**How it works**
+
+In a dense lattice the particles touch after reconstruction, and a threshold gives one large piece. This operator uses that all particles are alike and about one lattice spacing *a* apart. It predicts the positions from the lattice, and then fits all particles together as Gaussian spots:
+
+$$V(r) \approx \sum_j\, c_j \exp\left(-\dfrac{|r - r_j|^2}{2\,(0.27\,a)^2}\right)$$
+
+Each voxel goes to the particle that contributes most to it. The watershed methods are simpler and flood the volume from one seed per particle.
+
+**How to use**
+
+Use the reconstruction of the element that marks the particles. Leave the spacing at 0 to measure it, and compare the methods on a small part. Lattice seeds suit regular lattices, blob seeds disordered ones. Trust positions and numbers, not outlines.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -252,15 +305,33 @@ Implementation
 
 : - **Runs in:** `tomobar`
 
+**Sources**
+
+- L. Vincent, P. Soille. Watersheds in digital spaces: an efficient algorithm based on immersion simulations. IEEE Transactions on Pattern Analysis and Machine Intelligence 13, 583-598 (1991). [10.1109/34.87344](https://doi.org/10.1109/34.87344)
+
 :::
 :::{class} LatticePeaks
 __4.6 Segmentation: Lattice Peaks and Domains (k-space)__
 
 Finds the lattice peaks of the active array in k-space, sorts them into crystals (domains) with Miller indices, and transforms them back: a volume with only the lattice, and a map of the domains. The second output is k-space with the labeled peaks. Enter the number of a crystal to keep only that one.
+![From left: one slice, its Fourier transform, the peaks sorted into two crystals, and where each crystal is. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.](../images/LatticePeaks.webp)
+
+*From left: one slice, its Fourier transform, the peaks sorted into two crystals, and where each crystal is. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Run it once, look at the domain map and the table, then enter the domains to keep. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.
+
+**How it works**
+
+The Fourier transform of a lattice has sharp peaks. Their positions are sums of three basic vectors with whole numbers *hkl* (Miller indices), and the distance of a peak from 0 gives the spacing of the planes:
+
+$$G = h\,b_1 + k\,b_2 + l\,b_3, \qquad d = \dfrac{1}{|G|}$$
+
+Peaks that share one set of basic vectors belong to one crystal (domain). Keeping only the peaks of a crystal and transforming back shows where it is in the volume.
+
+**How to use**
+
+Run it once, look at the domain map and the table, then enter the domains to keep. Choose "Single peaks" if the peaks fit no lattice. Peaks on rings or at the detector frequency, the same in every sample, are artifacts.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -364,10 +435,26 @@ Implementation
 __4.7 Segmentation: Bond Order q4/q6 and Domains__
 
 Finds how regular the neighbors of each particle are (q4, q6), and which particles belong to the same crystal, from the directions to their neighbors. Method of Logan, Michelson et al., J. Chem. Phys. 2023. Finds the particles as 4.4 Separate Particles does; to use the ones found before, give the table that 4.4 saved.
+![Both crystals are simple cubic, so q4 and q6 are the same in both, and only the direction of the bonds tells them apart. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.](../images/BondOrder.webp)
+
+*Both crystals are simple cubic, so q4 and q6 are the same in both, and only the direction of the bonds tells them apart. Simulated data: two crystals of particles with different orientations, blurred and noisy, because the chip has no particle lattice.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Compare tolerances of 8 to 15 degrees: too small loses particles, too large joins crystals. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.
+
+**How it works**
+
+A bond is the line from a particle to a neighbor. The arrangement of the *N* bonds around a particle is described by spherical harmonics *Y*, and the Steinhardt parameters do not depend on how the crystal is turned:
+
+$$q_l = \sqrt{\dfrac{4\pi}{2l+1} \sum_{m=-l}^{l}\, \left|\dfrac{1}{N} \sum_{j=1}^{N}\, Y_{lm}(r_j)\right|^2}$$
+
+Known values: simple cubic *q*₄ = 0.76, *q*₆ = 0.35; face-centered cubic 0.19 and 0.57; body-centered cubic with 8 neighbors 0.51 and 0.63.
+
+To find the crystals, the operator uses the directions as well: it looks for the orientation of a cube that fits the bonds of many particles. The match is 1 when all bonds point along its axes. This follows the symmetry-specific analysis of Logan et al.
+
+**How to use**
+
+Run it on the reconstruction of the element that marks the particles, with the settings that worked in 4.4. Compare tolerances of 8 to 15 degrees: too small loses particles, too large joins crystals. Judge crystals by the domains and the match, not by q4 and q6 alone: those are not 0 in disorder (about 0.4 to 0.5 with six neighbors), and noise in the positions moves them.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -474,15 +561,32 @@ Implementation
 
 : - **Runs in:** `tomobar`
 
+**Sources**
+
+- J. A. Logan, A. Michelson, A. Pattammattel, H. Yan, O. Gang, A. V. Tkachenko. Symmetry-specific characterization of bond orientation order in DNA-assembled nanoparticle lattices. Journal of Chemical Physics 159, 154905 (2023). [10.1063/5.0168604](https://doi.org/10.1063/5.0168604)
+- P. J. Steinhardt, D. R. Nelson, M. Ronchetti. Bond-orientational order in liquids and glasses. Physical Review B 28, 784-805 (1983). [10.1103/PhysRevB.28.784](https://doi.org/10.1103/PhysRevB.28.784)
+
 :::
 :::{class} FastSAMSegmentation
 __4.8 Segmentation: FastSAM, three directions__
 
 Outlines the objects in the active array on every slice along all three axes with FastSAM, keeps what at least two directions agree on, and gives each object its own number. For separate objects at least 8 voxels wide. No training and no text prompt.
+![Copper in a chip. FastSAM finds separate blocks well and misses the thin, dense lines at the top.](../images/FastSAMSegmentation.webp)
+
+*Copper in a chip. FastSAM finds separate blocks well and misses the thin, dense lines at the top.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Enter the object size first; it sets the zoom, because FastSAM misses objects of a few pixels. For separate particles or grains. On a dense lattice of particles 4 voxels wide, and on the wires of a chip, it missed most of them: use 4.9 there. Needs the FastSAM weights (README, Setup). Its result can start 4.9: choose "Labels in another array", the array "Object number", and tick "The labels are object numbers".
+
+**How it works**
+
+FastSAM is a fast network that outlines every object in an image without a prompt. It misses objects of a few pixels, so slices are enlarged according to the object size you enter.
+
+Slices along all three axes are segmented. A voxel counts if enough directions see an object there, and outlines from neighboring slices that overlap become one object with one number.
+
+**How to use**
+
+Enter the object size first; it sets the zoom, because FastSAM misses objects of a few pixels. For separate particles or grains. On a dense lattice of particles 4 voxels wide, and on the wires of a chip, it missed most of them: use 4.9 there. Needs the FastSAM weights (README, Setup). Its result can start 4.9: choose "Labels in another array", the array "Object number", and tick "The labels are object numbers".
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -576,15 +680,36 @@ Implementation
 
 : - **Runs in:** `segment`
 
+**Sources**
+
+- X. Zhao et al. Fast Segment Anything (2023). [arXiv:2306.12156](https://arxiv.org/abs/2306.12156)
+- Code. [FastSAM in Ultralytics](https://github.com/ultralytics/ultralytics)
+
 :::
 :::{class} RandomForestSegmentation
 __4.9 Segmentation: Random Forest, 3D__
 
 Segments the active array with a random forest that looks at brightness, edges and curvature in 3D around each voxel, at scales that follow the object size. It is trained in seconds from a local threshold, your own level, labels in another array, or taken from a file. Good for lattices, wires and other dense or small structures.
+![Copper in a chip, trained from a local threshold. It also follows the thin lines, but touching lines get one number.](../images/RandomForestSegmentation.webp)
+
+*Copper in a chip, trained from a local threshold. It also follows the thin lines, but touching lines get one number.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Enter the object size and run it. If the objects come out too thin or too thick, change the threshold factor, or enter your own level. Trained from a threshold, the forest mostly repeats that threshold with cleaner edges, so the start matters most; it learns more from labels painted by hand (paint every class, also close to the borders). Untick "Split touching objects" for wires. For the exact positions in a regular particle lattice use 4.4.
+
+**How it works**
+
+A random forest is a large group of decision trees. Each tree asks simple questions about a voxel, such as "is it brighter than ...?", and the trees vote. The questions are about the smoothed brightness, the edge strength and the curvature (eigenvalues of the matrix of second derivatives) at four scales, from 0.12 to 1 times the object size.
+
+It needs examples to learn from. By default they come from a local threshold: Otsu's method chooses, in cubes four objects wide, the level *t* that separates the two groups of brightness best:
+
+$$t = \mathrm{arg\,max}_t\;\; w_0(t)\, w_1(t)\, \left(\mu_0(t) - \mu_1(t)\right)^2$$
+
+with *w* the size and *μ* the mean of the groups below and above *t*. Only voxels that are clearly on one side are used. Touching objects are split by a watershed.
+
+**How to use**
+
+Enter the object size and run it. If the objects come out too thin or too thick, change the threshold factor, or enter your own level. Trained from a threshold, the forest mostly repeats that threshold with cleaner edges, so the start matters most; it learns more from labels painted by hand (paint every class, also close to the borders). Untick "Split touching objects" for wires. For the exact positions in a regular particle lattice use 4.4.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -691,15 +816,34 @@ Implementation
 
 : - **Runs in:** `segment`
 
+**Sources**
+
+- L. Breiman. Random forests. Machine Learning 45, 5-32 (2001). [10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324)
+- N. Otsu. A threshold selection method from gray-level histograms. IEEE Transactions on Systems, Man, and Cybernetics 9, 62-66 (1979). [10.1109/TSMC.1979.4310076](https://doi.org/10.1109/TSMC.1979.4310076)
+- I. Arganda-Carreras et al. Trainable Weka Segmentation: a machine learning tool for microscopy pixel classification. Bioinformatics 33, 2424-2426 (2017). [10.1093/bioinformatics/btx180](https://doi.org/10.1093/bioinformatics/btx180)
+- L. Vincent, P. Soille. Watersheds in digital spaces: an efficient algorithm based on immersion simulations. IEEE Transactions on Pattern Analysis and Machine Intelligence 13, 583-598 (1991). [10.1109/34.87344](https://doi.org/10.1109/34.87344)
+
 :::
 :::{class} PaintSegmentation
 __4.9b Segmentation: Paint and Train (like Weka)__
 
 Opens a window in which you paint classes on slices in three directions. A random forest with 3D features learns from it and shows its result after every stroke. "Use in Tomviz" in that window brings the segmented volume back; this operator waits until then.
+![The window with the copper volume of a chip. Blue and orange strokes were painted, the yellow areas are the result.](../images/PaintSegmentation.webp)
+
+*The window with the copper volume of a chip. Blue and orange strokes were painted, the yellow areas are the result.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. For a particle lattice, tilt the views (sliders below them, or Ctrl + drag in a view) until its rows follow the lines: then every view shows a lattice plane, and single particles are easier to tell apart. "Line up with lattice" does it for you, from the Fourier peaks of the data inside the dashed circle. With several domains, Shift + drag from the middle of one of them to set that circle. Key 0 removes the tilt. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that. If Tomviz is closed or crashes meanwhile, the window closes too and saves what you painted in the folder "Tomviz painted labels" in your user folder.
+
+**How it works**
+
+The same random forest and features as in 4.9, but you paint the examples. After every stroke the forest is trained again and the three views are updated, so you see at once where another stroke is needed. This way of working is that of Trainable Weka Segmentation in ImageJ; the program is separate and works in 3D.
+
+**Line up with lattice** finds the strongest peaks in the Fourier transform of the window and tilts the views so that lattice planes stand straight.
+
+**How to use**
+
+In the window: choose a class (keys 1, 2, ...), paint a few short strokes on the background and on objects, and look at all three views. Paint only where the result is wrong, also close to the borders. "Segment the whole volume", then "Go to the most uncertain place", shows where a stroke helps most. Add classes for other materials. For a particle lattice, tilt the views (sliders below them, or Ctrl + drag in a view) until its rows follow the lines: then every view shows a lattice plane, and single particles are easier to tell apart. "Line up with lattice" does it for you, from the Fourier peaks of the data inside the dashed circle. With several domains, Shift + drag from the middle of one of them to set that circle. Key 0 removes the tilt. "Use in Tomviz" ends the operator; closing the window cancels it. When the pipeline runs again, the window opens again: save the session and untick "Open the window" to avoid that. If Tomviz is closed or crashes meanwhile, the window closes too and saves what you painted in the folder "Tomviz painted labels" in your user folder.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -771,15 +915,32 @@ Implementation
 
 : - **Runs in:** `segment`
 
+**Sources**
+
+- I. Arganda-Carreras et al. Trainable Weka Segmentation: a machine learning tool for microscopy pixel classification. Bioinformatics 33, 2424-2426 (2017). [10.1093/bioinformatics/btx180](https://doi.org/10.1093/bioinformatics/btx180)
+- L. Breiman. Random forests. Machine Learning 45, 5-32 (2001). [10.1023/A:1010933404324](https://doi.org/10.1023/A:1010933404324)
+
 :::
 :::{class} MaterialsFromXRFAndPhase
 __4.9c Segmentation: Materials from XRF and Phase__
 
 Labels every voxel with its material. XRF says which element it is; the border of the main metal follows the sharper phase. First input: the element maps, cleaned with 4.0. Second input: the phase volume, which may have smaller voxels. The first axis must be the rotation axis.
+![The copper map tells where copper is, the phase gives the sharper border. Together they give one label for each voxel of the chip.](../images/MaterialsFromXRFAndPhase.webp)
+
+*The copper map tells where copper is, the phase gives the sharper border. Together they give one label for each voxel of the chip.*
+
 :::{method} transform(self, inputs, code_dir='', **p)
 :::
-How to use
-: Connect the result of 4.0 and the phase volume. Enter the main metal and, for the other elements, the arrays "... own signal" with a level each. Compare a few threshold factors. Only the main metal gets its border from the phase; the others keep the resolution of the XRF, so volumes of layers thinner than that are upper limits.
+
+**How it works**
+
+Fluorescence says which element is there, phase says where the material ends. Voxels that are bright in both are surely the main metal, and dark ones surely are not. From these two starts the regions grow until they meet at the strongest edge of the phase (a watershed on the slope of the phase).
+
+The other elements are thresholded in their own maps, which must first be cleaned with 4.0.
+
+**How to use**
+
+Connect the result of 4.0 and the phase volume. Enter the main metal and, for the other elements, the arrays "... own signal" with a level each. Compare a few threshold factors. Only the main metal gets its border from the phase; the others keep the resolution of the XRF, so volumes of layers thinner than that are upper limits.
 
 Inputs
 : - __volume__ (*ImageData*)
@@ -857,5 +1018,9 @@ Implementation
 : - **JSON descriptor:** `MaterialsFromXRFAndPhase.json`
 
 : - **Runs in:** `tomobar`
+
+**Sources**
+
+- L. Vincent, P. Soille. Watersheds in digital spaces: an efficient algorithm based on immersion simulations. IEEE Transactions on Pattern Analysis and Machine Intelligence 13, 583-598 (1991). [10.1109/34.87344](https://doi.org/10.1109/34.87344)
 
 :::
